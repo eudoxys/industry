@@ -63,7 +63,10 @@ pytest -m network      # real sources, Delaware 2022; ~600 MB first run
 make docs
 ```
 
-CI runs pylint (informational), the offline tests, then the network tests.
+CI runs pylint (informational), the offline tests, then the network tests,
+with coverage of both (informational); the docs workflow publishes the
+report and the README badge data at `/coverage/` after Validation passes on
+`main`.
 
 ## Known rough edges (don't "fix" silently; mention or ask)
 

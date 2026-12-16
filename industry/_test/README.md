@@ -9,6 +9,12 @@ From the repository root:
 	pip install -e . pytest
 	pytest                # offline tests only (default)
 	pytest -m network     # network tests
+	pytest --cov                                  # offline coverage
+	pytest -m network --cov --cov-append --cov-report=html   # add network tests
+
+Coverage is informational (no threshold). CI measures the offline and
+network tests together and publishes the report at
+https://www.eudoxys.com/industry/coverage/ (the README badge).
 
 No credentials are needed. Offline tests use synthetic files and an empty
 temporary cache, and run in a few seconds. Network tests download the real
