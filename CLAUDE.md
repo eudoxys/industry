@@ -26,7 +26,7 @@ load value is modeled, never measured.
 Sibling Eudoxys dependencies:
 
 - `eia`: `Form860`, `Form861Territory`, `Form861Sales` (annual EIA files;
-  pinned to the `annual-860-861` branch until eudoxys/eia#54 is merged)
+  pinned to the head commit of eudoxys/eia#54 until it is merged)
 - `fips`: county FIPS, names, time-zone offsets
 - `cache`: the cache entry class
 

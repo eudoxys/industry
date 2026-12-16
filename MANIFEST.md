@@ -64,7 +64,7 @@ None checked in. All sources are downloaded and cached (see `README.md`).
 | `TODO.md` | roadmap | |
 | `RELEASE.md` | release checklist | |
 | `pyproject.toml` | packaging, pytest and pylint settings | version here |
-| `requirements.txt` | dependencies | `eia` pinned to a branch until eudoxys/eia#54 merges |
+| `requirements.txt` | dependencies | `eia` pinned to the eudoxys/eia#54 head commit until it merges |
 | `Makefile` | `make docs`, `make test` | |
 | `LICENSE` | MIT | |
 | `COPYRIGHT.md` | copyright notice | |
