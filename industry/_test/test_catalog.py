@@ -1,0 +1,132 @@
+"""Offline tests of the facility merge and catalog assembly on synthetic inputs"""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from industry.facilities import merge, COLUMNS as FACILITY_COLUMNS
+from industry.catalog import Catalog, COLUMNS, major_interests
+from industry.loadshape import hours
+from industry._test.test_loadshape import qpc_table
+from industry._test.test_territory import territory
+
+def frs() -> pd.DataFrame:
+    return pd.DataFrame({
+        "registry_id":["110001","110002","110003","110004"],
+        "name":["Mill","Plant","Shop","Mine"],
+        "state":["DE"]*4,
+        "fips":["10001","10001","10001","10003"],
+        "county":["KENT"]*3+["NEW CASTLE"],
+        "latitude":[0.5,0.5,np.nan,0.5],
+        "longitude":[0.25,0.75,np.nan,1.5],
+        "naics":["331110","331210","331110","212221"],
+        "naics_all":["331110","331210","331110","212221"],
+        "ghgrp_id":pd.array([1001,pd.NA,pd.NA,pd.NA],dtype="Int64"),
+        "eia860_plant":pd.array([pd.NA,10017,pd.NA,pd.NA],dtype="Int64"),
+        "interests":["AIR MAJOR","","TRI REPORTER","ICIS-NPDES NON-MAJOR"],
+        }).set_index("registry_id")
+
+def ghgrp() -> pd.DataFrame:
+    return pd.DataFrame({"ghgrp_id":[1001,2002],"frs_id":["110001",""],"name":["Steel Mill","Closed"],
+        "city":["",""],"state":["DE","DE"],"county":["KENT COUNTY","KENT COUNTY"],
+        "latitude":[0.5,0.4],"longitude":[0.25,0.2],"naics":["331110","331110"],
+        "year_start":pd.array([2011,2011],dtype="Int64"),"year_end":pd.array([pd.NA,2015],dtype="Int64"),
+        "emissions_2023_tCO2e":[50000.0,np.nan]}).set_index("ghgrp_id")
+
+def eia860() -> pd.DataFrame:
+    return pd.DataFrame({"plant":[10017],"plant_name":["Plant CHP"],"state":["DE"],"county":["Kent"],
+        "latitude":[0.5],"longitude":[0.75],"naics":["331210"],"td_owner":[1],"ba":["MISO"],
+        "year_first":[2014.0],"year_last":[np.nan]}).set_index("plant")
+
+def test_merge():
+    """GHGRP and EIA-860 records link to FRS; unlinked records keep source ids"""
+    data = merge(frs(),ghgrp(),eia860())
+    assert list(data.columns) == FACILITY_COLUMNS
+    assert data.loc["110001","sources"] == "frs+ghgrp" and data.loc["110001","name"] == "Steel Mill"
+    assert data.loc["110001","location_source"] == "ghgrp"
+    assert data.loc["110002","sources"] == "frs+eia860" and data.loc["110002","location_source"] == "eia860"
+    assert data.loc["110002","year_start"] == 2014 and pd.isna(data.loc["110002","year_end"])
+    assert data.loc["GHGRP-2002","year_end"] == 2015 and data.loc["GHGRP-2002","fips"] == "10001"
+    assert data.loc["110001","emissions_tCO2e"] == 50000
+
+def inputs(cell_MWh:float=8760*20):
+    """Inventory and establishments for two cells: steel in 10001 and mining in 10003"""
+    inventory = pd.DataFrame({"fips":["10001","10003"],"naics":["331110","212221"],
+        "elec_MWh":[cell_MWh,cell_MWh/2],"base_MWh":[1.0,1.0]}).set_index(["fips","naics"])
+    establishments = pd.DataFrame({"fips":["10001"]*3+["10003"],"naics":["331110","331110","331210","212221"],
+        "size_class":["n1000","n<5","n100_249","n50_99"],"establishments":[1.0,6.0,2.0,1.0],
+        "employees_mean":[1500.0,2.0,150.0,70.0],"estimated":[False]*4}).set_index(["fips","naics","size_class"])
+    return inventory,establishments
+
+def catalog(**kwargs) -> Catalog:
+    inventory,establishments = inputs(kwargs.pop("cell_MWh",8760*20))
+    return Catalog(2022,states="DE",facilities=merge(frs(),ghgrp(),eia860()),inventory=inventory,
+        establishments=establishments,qpc=qpc_table(120),territory=territory(),**kwargs)
+
+def test_catalog_contract():
+    """Columns, unique keys, threshold, invariants and flags"""
+    data = catalog()
+    assert list(data.columns) == COLUMNS
+    assert not data.duplicated(["facility_id","year"]).any()
+    assert (data["nameplate_MW"] > 1).all()
+    assert (data["minimum_MW"] <= data["average_MW"]+1e-9).all()
+    assert (data["average_MW"] <= data["peak_MW"]+1e-9).all()
+    assert (data["peak_MW"] <= data["nameplate_MW"]+1e-9).all()
+    assert data["peak_hour"].between(0,23).all() and data["peak_doy"].between(1,365).all()
+    assert (data["agricultural"] == data["naics"].str.startswith("11")).all()
+    assert set(data["basis"]) <= {"registry","synthetic","override"}
+
+def test_catalog_allocation():
+    """The largest slot goes to the GHGRP facility; closed facilities are excluded;
+    energy of a cell is conserved over all its slots"""
+    data = catalog(cell_MWh=8760*2000).set_index("facility_id")
+    assert "GHGRP-2002" not in data.index, "closed facility included"
+    steel = data[data["naics"].str.startswith("331")]
+    assert steel["average_MW"].idxmax() == "110001"
+    total = 1500 + 6*2 + 2*150
+    assert data.loc["110001","average_MW"] == pytest.approx(2000*1500/total)
+    assert data.loc["110001","shape_source"] == "qpc" and data.loc["110003","shape_source"] == "qpc"
+    mine = data.loc["110004"]
+    assert mine["shape_source"] == "flat" and mine["peak_MW"] == pytest.approx(mine["average_MW"])
+
+def test_catalog_synthetic():
+    """Slots left after named facilities become synthetic facilities"""
+    data = catalog(cell_MWh=8760*2000).set_index("facility_id")
+    synthetic = data[data["basis"] == "synthetic"]
+    assert len(synthetic) > 0
+    assert synthetic.index.str.match(r"SYN-10001-331\d{3}-\d+").all()
+    assert (synthetic["name"] == "").all() and synthetic["latitude"].isna().all()
+
+def test_catalog_threshold():
+    """Small cells drop below the nameplate threshold"""
+    assert len(catalog(cell_MWh=1.0)) == 0
+
+def test_catalog_nameplates_and_override():
+    """Reported nameplates above the modeled value win; measured load overrides"""
+    measured = pd.Series(5.0,index=hours(2022))
+    measured.iloc[10] = 9.0
+    data = catalog(nameplates={"110001":[1e6,2e6]},override={"110004":measured}).set_index("facility_id")
+    assert data.loc["110001","nameplate_MW"] == 2e6 and data.loc["110001","nameplate_source"] == "reported"
+    assert data.loc["110004","basis"] == "override" and data.loc["110004","peak_MW"] == pytest.approx(9.0)
+
+def test_catalog_service_and_checks():
+    """Utility and BA come from the territory; EIA-860 differences are checked"""
+    data = catalog(cell_MWh=8760*2000)
+    plant = data.set_index("facility_id").loc["110002"]
+    assert plant["territory_overlap"] and plant["territory_utilities"] == "Big Utility|Coop"
+    checks = data.checks
+    assert set(checks.columns) == {"facility_id","check","eia860","assigned"}
+    assert data.checks[data.checks["facility_id"] == "110002"].empty or \
+        set(data.checks.loc[data.checks["facility_id"] == "110002","check"]) <= {"utility","ba"}
+
+def test_catalog_year():
+    """Years before 2018 are refused"""
+    with pytest.raises(ValueError):
+        Catalog(2017,facilities=pd.DataFrame(),inventory=pd.DataFrame(),establishments=pd.DataFrame(),
+            qpc=qpc_table(),utilities=False)
+
+@pytest.mark.parametrize("interests,count",[("AIR MAJOR,TRI REPORTER",2),
+    ("ICIS-NPDES NON-MAJOR",0),("ICIS-NPDES MAJOR",1),("",0)])
+def test_major_interests(interests,count):
+    """Major program interests are counted for ranking"""
+    assert major_interests(interests) == count
