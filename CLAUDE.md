@@ -67,9 +67,11 @@ CI runs pylint (informational), the offline tests, then the network tests.
 
 ## Known rough edges (don't "fix" silently; mention or ask)
 
-- The NREL inventory, HIFLD territories, NLR GDR 1832 and OpenEI 6461 hosts
-  were not reachable from the development session; `Inventory` and
-  `Territory` parse layouts that were checked only by the CI network tests.
+- Territory polygons come from the NBAM ArcGIS copy of the final HIFLD Open
+  release (decision 11c, proposed); HIFLD's own service is gone. The OpenEI
+  ZIP code look-up (decision 29, proposed) covers facilities without a point.
+  The bare `openei.org` host is not reachable from development sessions
+  (`*.openei.org`, `data.openei.org` and `gdr.openei.org` are).
 - Manufacturing shapes come from Census QPC until the GDR 1832 reader exists
   (decision 18a); water is flat until the OpenEI 6461 reader exists (18c).
 - Water and sewage and crop and animal production have no energy anchor, so

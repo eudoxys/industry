@@ -80,15 +80,15 @@ def test_ghgrp_cached(monkeypatch):
 
 def frs_zip() -> bytes:
     """FRS national single file with each county code form"""
-    header = ["REGISTRY_ID","PRIMARY_NAME","COUNTY_NAME","FIPS_CODE","STATE_CODE","SITE_TYPE_NAME",
-        "PGM_SYS_ACRNMS","INTEREST_TYPES","NAICS_CODES","LATITUDE83","LONGITUDE83","OTHER"]
+    header = ["REGISTRY_ID","PRIMARY_NAME","COUNTY_NAME","FIPS_CODE","STATE_CODE","POSTAL_CODE",
+        "SITE_TYPE_NAME","PGM_SYS_ACRNMS","INTEREST_TYPES","NAICS_CODES","LATITUDE83","LONGITUDE83","OTHER"]
     rows = [
-        ["1","A","NEW CASTLE","10003","DE","STATIONARY","E-GGRT:1001, EIA-860:10017","AIR MAJOR, TRI REPORTER","331110","39.7","-75.5",""],
-        ["2","B","AUTAUGA","1001","AL","STATIONARY","","ICIS-NPDES NON-MAJOR","541330, 311615","32.5","-86.6",""],
-        ["3","C","NORTH SLOPE","AK185","AK","","","","212221","","",""],
-        ["4","D","X","001","DE","STATIONARY","","","541330","1","1",""],
-        ["5","E","Y","99999","DE","BROWNFIELDS SITE","","","331110","1","1",""],
-        ["6","F","Z","09110","CT","STATIONARY","","","331110","41","-73",""],
+        ["1","A","NEW CASTLE","10003","DE","19720-1234","STATIONARY","E-GGRT:1001, EIA-860:10017","AIR MAJOR, TRI REPORTER","331110","39.7","-75.5",""],
+        ["2","B","AUTAUGA","1001","AL","00000","STATIONARY","","ICIS-NPDES NON-MAJOR","541330, 311615","32.5","-86.6",""],
+        ["3","C","NORTH SLOPE","AK185","AK","","","","","212221","","",""],
+        ["4","D","X","001","DE","","STATIONARY","","","541330","1","1",""],
+        ["5","E","Y","99999","DE","","BROWNFIELDS SITE","","","331110","1","1",""],
+        ["6","F","Z","09110","CT","","STATIONARY","","","331110","41","-73",""],
         ]
     text = ",".join(f'"{x}"' for x in header) + "\n" + "\n".join(",".join(f'"{x}"' for x in r) for r in rows)
     return _zip({"NATIONAL_SINGLE.CSV":text.encode()})
@@ -103,6 +103,7 @@ def test_frs_build():
     assert data.loc["2","naics"] == "311615"
     assert data.loc["1","ghgrp_id"] == "1001" and data.loc["1","eia860_plant"] == "10017"
     assert data.loc["1","interests"] == "AIR MAJOR,TRI REPORTER"
+    assert data.loc["1","zip"] == "19720" and data.loc["2","zip"] == ""
 
 # CBP
 

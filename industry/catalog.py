@@ -87,8 +87,7 @@ COLUMNS = ["facility_id","year","naics","name","county","state","fips","latitude
     "location_source","year_start","year_end","nameplate_MW","nameplate_source","average_MW",
     "peak_MW","peak_doy","peak_hour","minimum_MW","minimum_doy","minimum_hour","utility",
     "utility_id","utility_method","territory_overlap","territory_utilities","ba","agricultural",
-    "basis",
-    "shape_source","sources"]
+    "basis","shape_source","sources"]
 """Catalog columns, in order"""
 
 class Catalog(pd.DataFrame):
@@ -107,10 +106,10 @@ class Catalog(pd.DataFrame):
     `longitude`, `location_source`, `year_start`, `year_end`), load
     (`nameplate_MW`, `nameplate_source`, `average_MW`, `peak_MW`,
     `peak_doy`, `peak_hour`, `minimum_MW`, `minimum_doy`, `minimum_hour`),
-    service (`utility`, `utility_id`, `utility_method` (`point`, `county`, or
-    `none`), `territory_overlap`, `territory_utilities`, `ba`), and
-    provenance (`agricultural`, `basis`, `shape_source`, `sources`). Times are local standard time,
-    hour-beginning (decision 7).
+    service (`utility`, `utility_id`, `utility_method` (`point`, `zip`,
+    `county`, or `none`), `territory_overlap`, `territory_utilities`, `ba`),
+    and provenance (`agricultural`, `basis`, `shape_source`, `sources`).
+    Times are local standard time, hour-beginning (decision 7).
 
     Attributes
     ----------
@@ -273,7 +272,7 @@ def build(year:int,facilities:pd.DataFrame,inventory:pd.DataFrame,establishments
         "facility_id": "SYN-"+free["fips"]+"-"+free["naics"]+"-"+free["n"].astype(str),
         "naics": free["naics"], "name": "", "fips": free["fips"],
         "state": free["fips"].map(state_of), "county": free["fips"].map(county_name),
-        "latitude": float("nan"), "longitude": float("nan"), "location_source": "",
+        "latitude": float("nan"), "longitude": float("nan"), "location_source": "", "zip": "",
         "year_start": pd.NA, "year_end": pd.NA, "energy_MWh": free["energy_MWh"],
         "basis": "synthetic", "sources": "nrel+cbp", "td_owner": pd.NA, "eia860_ba": "",
         })
@@ -320,7 +319,8 @@ def build(year:int,facilities:pd.DataFrame,inventory:pd.DataFrame,establishments
             service.append({"utility_id":pd.NA,"utility":"","territory_overlap":False,
                 "territory_utilities":"","ba":"","utility_method":"none"})
             continue
-        found = territory.assign(row.state,row.fips,row.latitude,row.longitude)
+        found = territory.assign(row.state,row.fips,row.latitude,row.longitude,
+            row.zip if isinstance(row.zip,str) else "")
         service.append(found)
         if pd.notna(row.td_owner) and pd.notna(found["utility_id"]) \
                 and int(row.td_owner) != int(found["utility_id"]):

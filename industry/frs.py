@@ -61,6 +61,8 @@ class FRS(pd.DataFrame):
 
       - `county`: county name as reported
 
+      - `zip`: 5-digit ZIP code (`""` if not reported)
+
       - `latitude`, `longitude`: degrees (NAD83, treated as WGS 84)
 
       - `naics`: first in-scope NAICS code
@@ -77,7 +79,7 @@ class FRS(pd.DataFrame):
     CACHEDIR = None
     """Unused; see `industry.set_cache_dir()`"""
 
-    CACHE_VERSION = 1
+    CACHE_VERSION = 2
     """@private Cache schema version"""
 
     URL = "https://ordsext.epa.gov/FLA/www3/state_files/national_single.zip"
@@ -86,7 +88,7 @@ class FRS(pd.DataFrame):
     CHUNKSIZE = 200000
     """Rows read at a time from the national file"""
 
-    COLUMNS = ["REGISTRY_ID","PRIMARY_NAME","COUNTY_NAME","FIPS_CODE","STATE_CODE",
+    COLUMNS = ["REGISTRY_ID","PRIMARY_NAME","COUNTY_NAME","FIPS_CODE","STATE_CODE","POSTAL_CODE",
         "SITE_TYPE_NAME","PGM_SYS_ACRNMS","INTEREST_TYPES","NAICS_CODES",
         "LATITUDE83","LONGITUDE83"]
     """@private FRS columns read"""
@@ -149,7 +151,7 @@ class FRS(pd.DataFrame):
                         frame.loc[~frame["fips"].isin(valid),"fips"] = ""
                         frames.append(frame)
         if not frames:
-            return pd.DataFrame(columns=["registry_id","name","state","fips","county",
+            return pd.DataFrame(columns=["registry_id","name","state","fips","county","zip",
                 "latitude","longitude","naics","naics_all","ghgrp_id","eia860_plant","interests"])
         return pd.concat(frames,ignore_index=True)
 
@@ -181,6 +183,9 @@ class FRS(pd.DataFrame):
             "state": chunk["STATE_CODE"].str.strip(),
             "fips": fips.where(fips.str.len() == 5,""),
             "county": chunk["COUNTY_NAME"].str.strip(),
+            "zip": chunk["POSTAL_CODE"].str.strip().str[:5].where(
+                chunk["POSTAL_CODE"].str.strip().str[:5].str.fullmatch(r"\d{5}")
+                & (chunk["POSTAL_CODE"].str.strip().str[:5] != "00000"),""),
             "latitude": chunk["LATITUDE83"],
             "longitude": chunk["LONGITUDE83"],
             "naics": chunk["naics"],

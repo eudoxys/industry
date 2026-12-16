@@ -18,12 +18,18 @@ Method
      Electric Retail Service Territories polygons (ORNL; public domain).
      Every polygon that contains the point is a candidate.
 
-  2. **County.** A facility without coordinates (or whose point is in no
-     polygon) takes as candidates the utilities that EIA-861 lists for its
-     county (`eia.Form861Territory`), ranked by the share of the county's
-     area their polygon covers (Census cartographic county boundaries).
+  2. **ZIP code.** A facility without coordinates (or whose point is in no
+     polygon) but with a ZIP code takes as candidates the utilities listed
+     for that ZIP code in OpenEI's "U.S. Electric Utility Companies and
+     Rates: Look-up by Zip Code" for the year (CC BY 4.0;
+     `zip_lookup()`).
 
-  3. **Choice.** With one candidate it is the utility. With several, the
+  3. **County.** A facility with neither takes as candidates the utilities
+     that EIA-861 lists for its county (`eia.Form861Territory`), ranked by
+     the share of the county's area their polygon covers (Census
+     cartographic county boundaries).
+
+  4. **Choice.** With one candidate it is the utility. With several, the
      candidates with `Bundled` or `Delivery` service in the state in EIA-861
      Sales to Ultimate Customers are preferred, then the one with the most
      industrial sales (for county candidates, the largest area share
@@ -31,23 +37,21 @@ Method
      candidate, and `territory_utilities` lists them all as a
      `|`-delimited string of names sorted by EIA utility id.
 
-  4. **BA.** The balancing authority with the most retail sales for the
+  5. **BA.** The balancing authority with the most retail sales for the
      chosen utility in the state (`eia.Form861Sales`).
 
 Caveats
 -------
 
-  - HIFLD Open closed in 2025; the territory layer (last updated
-    2024-09-30) is read from the URLs in `URLS`, tried in order. Territory
-    changes after that date are not reflected.
+  - HIFLD Open closed in 2025 and its own service was removed; the final
+    release (validated 2024-09-26) is read from the public NBAM copy, then
+    the NASA mirror (`URLS`, tried in order). Territory changes after that
+    date are not reflected.
 
-  - **No endpoint in `URLS` served the national layer when this module was
-    written** (one returned HTTP 400, one a 59-polygon regional copy, one
-    was unreachable). When no endpoint serves at least `MIN_FEATURES`
-    polygons, a warning is logged and every facility is assigned from the
-    EIA-861 county listing (`utility_method="county"`, area shares zero, so
-    the tie rule decides). The field names `ID` and `NAME` are matched
-    without regard to case.
+  - When no endpoint serves at least `MIN_FEATURES` polygons, a warning
+    is logged and facilities are assigned from ZIP codes and EIA-861 county
+    listings only. The field names `ID` and `NAME` are matched without
+    regard to case.
 
   - Facility coordinates may mark an address or a stack rather than the
     service point; facilities near a boundary may be assigned to a
@@ -57,6 +61,8 @@ References
 ----------
 
   - https://www.epa.gov/egrid/maps (HIFLD Electric Retail Service Territories)
+
+  - https://data.openei.org/submissions/5993 (ZIP code look-up, 2022)
 
   - https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html
 """
@@ -92,19 +98,34 @@ class Territory: # pylint: disable=too-many-instance-attributes
 
       - `sales`: `pd.DataFrame` of EIA-861 sales with columns `utility_id`,
         `state`, `ba`, `service`, `ind_MWh`, `tot_MWh`
+
+      - `zipcodes`: `pd.DataFrame` of the OpenEI ZIP code look-up with
+        columns `zip` (5-digit text), `utility_id`, `state`
     """
 
     CACHE_VERSION = 1
     """@private Cache schema version"""
 
     URLS = [
-        "https://services1.arcgis.com/Hp6G80Pky0om7QvQ/ArcGIS/rest/services/"
-            "Retail_Service_Territories/FeatureServer/0/query",
-        "https://services6.arcgis.com/tboeqGwETr5ppr5Q/ArcGIS/rest/services/"
-            "Electric_Retail_Service_Territories/FeatureServer/0/query",
+        "https://services3.arcgis.com/OYP7N6mAJJCyH6hd/arcgis/rest/services/"
+            "Electric_Retail_Service_Territories_HIFLD/FeatureServer/0/query",
         "https://maps.nccs.nasa.gov/mapping/rest/services/hifld_open/energy/MapServer/26/query",
         ]
-    """ArcGIS REST query endpoints of the HIFLD retail service territory layer"""
+    """ArcGIS REST query endpoints of the HIFLD retail service territory layer:
+    the NBAM public copy of the final HIFLD Open release (2,931 territories,
+    validated 2024-09-26), then the NASA NCCS mirror"""
+
+    ZIP_SUBMISSIONS = {2018:449,2019:4042,2020:5650,2021:5806,2022:5993,2023:6225,
+        2024:8563,2025:10259}
+    """OpenEI submissions of "U.S. Electric Utility Companies and Rates:
+    Look-up by Zip Code" by year (CC BY 4.0)"""
+
+    ZIP_FILES = {
+        "default": ["iou_zipcodes_{year}.csv","non_iou_zipcodes_{year}.csv"],
+        2018: ["iouzipcodes2018.csv","noniouzipcodes2018.csv"],
+        2019: ["iou_zipcodes_2019.csv","non_iou_zipcodes_2019.csv"],
+        }
+    """File names of the ZIP code look-up in each submission"""
 
     PAGE_SIZE = 1000
     """Features requested per page"""
@@ -126,6 +147,7 @@ class Territory: # pylint: disable=too-many-instance-attributes
             counties:pd.DataFrame|None=None,
             listed:pd.DataFrame|None=None,
             sales:pd.DataFrame|None=None,
+            zipcodes:pd.DataFrame|None=None,
             refresh:bool=False):
         """Construct the lookup
 
@@ -134,8 +156,9 @@ class Territory: # pylint: disable=too-many-instance-attributes
 
           - `year`: year of the EIA-861 tables used
 
-          - `polygons`, `counties`, `listed`, `sales`: data to use instead of
-            downloading it (see the class attributes for the columns)
+          - `polygons`, `counties`, `listed`, `sales`, `zipcodes`: data to use
+            instead of downloading it (see the class attributes for the
+            columns)
 
           - `refresh`: download the data again (default `False`)
 
@@ -156,6 +179,15 @@ class Territory: # pylint: disable=too-many-instance-attributes
         self.counties = self.county_shapes(refresh) if counties is None else counties
         self.listed = eia_counties(year) if listed is None else listed
         self.sales = eia_sales(year) if sales is None else sales
+        if zipcodes is None:
+            try:
+                zipcodes = self.zip_lookup(year,refresh)
+            except RuntimeError as err:
+                _logger.warning(f"ZIP code look-up not available ({err}); not used")
+                zipcodes = pd.DataFrame(columns=["zip","utility_id","state"])
+        self.zipcodes = zipcodes
+        self._zip_index = zipcodes.groupby("zip")["utility_id"] \
+            .apply(lambda x: sorted(set(x))).to_dict()
         self._tree = STRtree(list(self.polygons["geometry"]))
         self._county_index = dict(zip(self.counties["fips"],self.counties["geometry"]))
         self._names = dict(zip(self.polygons["utility_id"],self.polygons["name"]))
@@ -188,7 +220,7 @@ class Territory: # pylint: disable=too-many-instance-attributes
         return pd.Series(shares,dtype=float).sort_values(ascending=False,kind="stable")
 
     def assign(self,state:str,fips:str="",
-            latitude:float|None=None,longitude:float|None=None) -> dict:
+            latitude:float|None=None,longitude:float|None=None,zipcode:str="") -> dict:
         """Choose the utility and BA for a facility
 
         Returns
@@ -196,13 +228,17 @@ class Territory: # pylint: disable=too-many-instance-attributes
 
           - `dict`: `utility_id` (`Int64` NA if none), `utility`,
             `territory_overlap`, `territory_utilities`, `ba`, `utility_method`
-            (`point`, `county`, or `none`)
+            (`point`, `zip`, `county`, or `none`)
         """
         candidates,method,shares = [],"none",None
         if latitude is not None and longitude is not None \
                 and pd.notna(latitude) and pd.notna(longitude):
             candidates = self.locate(latitude,longitude)
             method = "point" if candidates else method
+        code = str(zipcode or "").strip()[:5]
+        if not candidates and len(code) == 5 and code in self._zip_index:
+            candidates = list(self._zip_index[code])
+            method = "zip"
         if not candidates and fips:
             shares = self.county(fips)
             candidates = list(shares.index)
@@ -290,12 +326,38 @@ class Territory: # pylint: disable=too-many-instance-attributes
             if "features" not in page:
                 raise RuntimeError(f"{url} returned no features ({str(page)[:200]})")
             features.extend(page["features"])
-            if len(page["features"]) < cls.PAGE_SIZE and not page.get("exceededTransferLimit"):
+            more = page.get("exceededTransferLimit") \
+                or (page.get("properties") or {}).get("exceededTransferLimit")
+            if not page["features"] or (len(page["features"]) < cls.PAGE_SIZE and not more):
                 break
             offset += len(page["features"])
         if not features:
             raise RuntimeError(f"{url} returned no features")
         return features
+
+    @classmethod
+    def zip_lookup(cls,year:int,refresh:bool=False) -> pd.DataFrame:
+        """OpenEI ZIP code to EIA utility look-up for the latest year at or
+        before `year` (cached)"""
+        years = [y for y in sorted(cls.ZIP_SUBMISSIONS,reverse=True) if y <= year] \
+            or [min(cls.ZIP_SUBMISSIONS)]
+        zip_year = years[0]
+        cache = cache_entry("zipcodes",f"{zip_year}.csv.gz",version=cls.CACHE_VERSION)
+        if refresh or not cache.exists():
+            frames = []
+            names = cls.ZIP_FILES.get(zip_year,cls.ZIP_FILES["default"])
+            for name in names:
+                url = f"https://data.openei.org/files/{cls.ZIP_SUBMISSIONS[zip_year]}/" \
+                    + name.format(year=zip_year)
+                frames.append(pd.read_csv(io.BytesIO(download(url)),dtype=str))
+            data = pd.concat(frames,ignore_index=True)
+            data.columns = [x.strip().lower() for x in data.columns]
+            data = pd.DataFrame({"zip":data["zip"].str.strip().str.zfill(5),
+                "utility_id":pd.to_numeric(data["eiaid"],errors="coerce"),
+                "state":data["state"].str.strip()}).dropna(subset=["utility_id"])
+            data["utility_id"] = data["utility_id"].astype(int)
+            data.drop_duplicates().to_csv(cache.pathname,index=False,compression="gzip")
+        return pd.read_csv(cache.pathname,dtype={"zip":str,"state":str})
 
     @classmethod
     def county_shapes(cls,refresh:bool=False) -> pd.DataFrame:

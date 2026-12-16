@@ -53,7 +53,7 @@ from industry.territory import normalize_county
 
 _logger = logging.getLogger(__file__)
 
-COLUMNS = ["name","naics","state","fips","county","latitude","longitude","location_source",
+COLUMNS = ["name","naics","state","fips","county","zip","latitude","longitude","location_source",
     "year_start","year_end","ghgrp_id","eia860_plant","emissions_tCO2e","td_owner","eia860_ba",
     "interests","sources"]
 """Columns of the facility table"""
@@ -70,7 +70,8 @@ class Facilities(pd.DataFrame):
     Columns
     -------
 
-      - `name`, `naics`, `state`, `fips`, `county`: facility identity
+      - `name`, `naics`, `state`, `fips`, `county`, `zip`: facility identity
+        (ZIP from the same source as the location, else any source)
 
       - `latitude`, `longitude`, `location_source`: decision 20
 
@@ -175,6 +176,7 @@ def merge(frs:pd.DataFrame,ghgrp:pd.DataFrame,eia860:pd.DataFrame) -> pd.DataFra
         "state": frs["state"],
         "fips": frs["fips"].fillna(""),
         "county": frs["county"],
+        "zip": frs["zip"] if "zip" in frs else "",
         "latitude": frs["latitude"],
         "longitude": frs["longitude"],
         "location_source": pd.Series("frs",index=frs.index).where(frs["latitude"].notna(),""),
@@ -216,6 +218,9 @@ def merge(frs:pd.DataFrame,ghgrp:pd.DataFrame,eia860:pd.DataFrame) -> pd.DataFra
     rows.loc[g.index[has_point],"latitude"] = g.loc[has_point,"latitude"]
     rows.loc[g.index[has_point],"longitude"] = g.loc[has_point,"longitude"]
     rows.loc[g.index[has_point],"location_source"] = "ghgrp"
+    if "zip" in g:
+        has_zip = g["zip"].fillna("").str.fullmatch(r"\d{5}")
+        rows.loc[g.index[has_zip],"zip"] = g.loc[has_zip,"zip"]
     rows.loc[g.index,"sources"] = rows.loc[g.index,"sources"].map(lambda x: _add(x,"ghgrp"))
 
     # EIA-860: link by the FRS EIA-860 program link
@@ -239,6 +244,11 @@ def merge(frs:pd.DataFrame,ghgrp:pd.DataFrame,eia860:pd.DataFrame) -> pd.DataFra
     rows.loc[e.index[point],"latitude"] = e.loc[point,"latitude"]
     rows.loc[e.index[point],"longitude"] = e.loc[point,"longitude"]
     rows.loc[e.index[point],"location_source"] = "eia860"
+    if "zip" in e:
+        code = e["zip"].fillna("").astype(str).str.replace(r"\.0$","",regex=True)
+        code = code.str.strip().str[:5]
+        has_zip = code.str.fullmatch(r"\d{5}")
+        rows.loc[e.index[has_zip],"zip"] = code[has_zip]
     rows.loc[e.index,"td_owner"] = pd.to_numeric(e["td_owner"],errors="coerce").astype(float)
     rows.loc[e.index,"eia860_ba"] = e["ba"]
     start = pd.concat([rows.loc[e.index,"year_start"],e["year_first"]],axis=1).min(axis=1)
@@ -257,7 +267,7 @@ def merge(frs:pd.DataFrame,ghgrp:pd.DataFrame,eia860:pd.DataFrame) -> pd.DataFra
     rows.index.name = "facility_id"
     for column in ["year_start","year_end","ghgrp_id","eia860_plant","td_owner"]:
         rows[column] = pd.to_numeric(rows[column],errors="coerce").astype("Int64")
-    for column in ["name","state","fips","county","location_source","eia860_ba","interests",
+    for column in ["name","state","fips","county","zip","location_source","eia860_ba","interests",
             "sources"]:
         rows[column] = rows[column].fillna("").astype(str)
     rows["emissions_tCO2e"] = pd.to_numeric(rows["emissions_tCO2e"],errors="coerce")

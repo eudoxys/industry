@@ -17,7 +17,10 @@ def territory() -> Territory:
         "utility_name":["Big Utility","Coop","Coop","Muni"],
         "state":["DE"]*4,"ba":["PJM","PJM","MISO","PJM"],"service":["Bundled","Energy","Bundled","Bundled"],
         "ind_MWh":[100.0,500.0,10.0,1.0],"tot_MWh":[1000.0,50.0,60.0,5.0]})
-    return Territory(2022,polygons=polygons,counties=counties,listed=listed,sales=sales)
+    zipcodes = pd.DataFrame({"zip":["19901","19901","19977"],"utility_id":[1,2,3],
+        "state":["DE"]*3})
+    return Territory(2022,polygons=polygons,counties=counties,listed=listed,sales=sales,
+        zipcodes=zipcodes)
 
 def test_point_single():
     """A point in one territory is assigned to it with no overlap"""
@@ -82,3 +85,29 @@ def test_territories_minimum(monkeypatch):
     import pytest # pylint: disable=import-outside-toplevel
     with pytest.raises(RuntimeError,match="only 1 features"):
         Territory.territories(refresh=True)
+
+def test_zip_step():
+    """Without coordinates, a listed ZIP code gives the candidates (decision 29)"""
+    found = territory().assign("DE","10003",zipcode="19901-1234")
+    assert found["utility_method"] == "zip" and found["territory_overlap"]
+    assert found["territory_utilities"] == "Big Utility|Coop" and found["utility_id"] == 2
+    single = territory().assign("DE","10003",zipcode="19977")
+    assert single["utility_method"] == "zip" and single["utility_id"] == 3
+    assert not single["territory_overlap"]
+
+def test_zip_after_point():
+    """A point in a territory wins over the ZIP code; unknown ZIP codes fall to the county"""
+    assert territory().assign("DE","10001",0.5,0.25,"19977")["utility_method"] == "point"
+    assert territory().assign("DE","10003",zipcode="00000")["utility_method"] == "county"
+
+def test_zip_lookup(monkeypatch):
+    """The OpenEI look-up files are combined, ZIP codes padded, ids numeric"""
+    files = {"iou":"zip,eiaid,utility_name,state,service_type,ownership,comm_rate,ind_rate,res_rate\n"
+            "1001,5027,Delmarva,DE,Bundled,Investor Owned,0,0,0\n",
+        "non":"zip,eiaid,utility_name,state,service_type,ownership,comm_rate,ind_rate,res_rate\n"
+            "19977,3,Muni,DE,Bundled,Municipal,0,0,0\nbad,x,y,DE,Bundled,Municipal,0,0,0\n"}
+    import industry.territory as module # pylint: disable=import-outside-toplevel
+    monkeypatch.setattr(module,"download",
+        lambda url,**kw: (files["non"] if "non_iou" in url else files["iou"]).encode())
+    data = Territory.zip_lookup(2022)
+    assert sorted(data["zip"]) == ["01001","19977"] and set(data["utility_id"]) == {5027,3}

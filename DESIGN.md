@@ -1,4 +1,4 @@
-# eudoxys/industry — package design (draft 7)
+# eudoxys/industry — package design (draft 8)
 
 Status: draft for review, 2026-12-15; maintainer answers to draft 1 open
 questions recorded 2026-12-16 (decisions 6, 6b, 11, 12, 15–18); draft 2
@@ -6,7 +6,8 @@ review recorded 2026-12-16 (decisions 6b, 11b, 18, 19, 20); FRS size
 filter recorded 2026-12-16 (decision 21); agriculture, mining and water
 shapes recorded 2026-12-16 (decisions 18, 22); NEMS review recorded
 2026-12-16 (decision 23); first implementation 2026-12-16 proposes
-decisions 24–28 for review
+decisions 24–28 for review; territory source and ZIP code step
+proposed 2026-12-16 (decisions 11c, 29)
 
 ## Purpose
 
@@ -56,6 +57,7 @@ reversed decision in place and note the date.
 | 10 | The annual energy anchor is NREL county-by-NAICS electricity scaled to each year by EIA-861 state industrial retail sales; county totals of the catalog are forced to match the anchor for each county and 3-digit NAICS, and differences from EIA state totals are reported, not forced. |
 | 11 | Utility is the retail service territory polygon (HIFLD Electric Retail Service Territories) that contains the facility's latitude/longitude. Facilities without coordinates (synthetic rows, some FRS records) take the territory covering the largest share of the county's area among utilities that EIA-861 lists for that county. Where the facility hosts an EIA-860 plant, the plant's transmission/distribution system owner is compared with the polygon result and differences are reported, not forced. Edited 2026-12-16 (draft 1 used county lists and EIA-860 precedence); maintainer decision. |
 | 11b | Where the facility point (or, without coordinates, its county) falls in more than one retail service territory polygon, the utility with `Bundled` or `Delivery` service for that state in EIA-861 Sales to Ultimate Customers is chosen (ties: the one with the most industrial sales). `territory_overlap` is true and `territory_utilities` lists every overlapping utility as a `|`-delimited string of EIA utility names, sorted by EIA utility ID; otherwise `territory_overlap` is false and `territory_utilities` is the chosen utility alone. Maintainer decision 2026-12-16. |
+| 11c | *Proposed.* The HIFLD layer is read from the public NBAM copy of the final HIFLD Open release (services3.arcgis.com, item 597555ce8e4a4892a030784a7c657fdd; 2,931 territories, validated 2024-09-26), then the NASA NCCS mirror. HIFLD's own service was removed when HIFLD Open closed. An endpoint serving fewer than 2,000 territories (a regional copy) is skipped. |
 | 12 | BA is the balancing authority EIA-861 Sales to Ultimate Customers reports for the chosen utility in that state and year (the BA with the most retail sales when several are reported). Where the facility hosts an EIA-860 plant, the plant's BA is compared and differences are reported. Edited 2026-12-16 to follow decision 11. |
 | 13 | Facility identity is the FRS Registry ID where one exists; GHGRP and EIA-860 records are linked to FRS through the EPA crosswalks; synthetic facilities get IDs `SYN-<county FIPS>-<NAICS>-<n>`. |
 | 14 | A user can supply measured hourly load for a facility (`override=`); its statistics then replace the modeled ones and `basis` becomes `override`. |
@@ -73,6 +75,7 @@ reversed decision in place and note the date.
 | 26 | *Proposed.* Years from EIA-860 come from the first and last annual Form 860 plant files (2013 on) listing the plant, not from generator operating and retirement years. |
 | 27 | *Proposed.* The anchor (decision 10) is scaled to EIA-861 industrial retail sales only (parts A, B and D, adjustments included); EIA-923 onsite generation is not added yet. |
 | 28 | *Proposed.* NAICS scope is 11, 21, 2213, 31–33 and 493 (warehousing and storage); draft 6 also listed "42", which is wholesale trade, not refrigerated warehousing (49312), and is dropped. |
+| 29 | *Proposed.* Between the point and county steps of decision 11, a facility with a ZIP code (EIA-860, GHGRP or FRS) but no coordinates, or whose point is in no territory, takes as candidates the utilities listed for its ZIP code in OpenEI's "U.S. Electric Utility Companies and Rates: Look-up by Zip Code" for the year (submissions 449–10259, 2018–2025, CC BY 4.0). OpenEI publishes no service territory polygons; the maintainer asked to check OpenEI for service areas (2026-12-16). The decision 11b tie rule and overlap fields apply. `utility_method` records the step used. |
 
 ## Conventions shared with `eudoxys/loads` (style only, not a dependency; decision 19)
 
@@ -209,7 +212,7 @@ Key: `(facility_id, year)`.
 | `minimum_hour` | int | 0–23, local standard time, hour-beginning |
 | `utility` | str | EIA utility name (decision 11) |
 | `utility_id` | int | EIA utility ID |
-| `utility_method` | str | `point` (territory polygon), `county` (EIA-861 county listing), or `none`; proposed with the first implementation |
+| `utility_method` | str | `point` (territory polygon), `zip` (OpenEI ZIP code look-up), `county` (EIA-861 county listing), or `none` (decision 29) |
 | `territory_overlap` | bool | true if more than one service territory covers the facility (decision 11b) |
 | `territory_utilities` | str | `|`-delimited EIA names of the overlapping utilities, or the chosen utility alone (decision 11b) |
 | `ba` | str | EIA BA code (decision 12) |
@@ -287,16 +290,11 @@ rows per year, under 5 MB compressed.
 
 ## Open questions
 
-1. **Decisions 24–28** are proposed with the first implementation and need
+1. **Decisions 11c, 24–29** are proposed with the first implementation and need
    maintainer review.
 2. **Water and agriculture anchor.** Which source should supply county
    electricity for water and sewage (2213) and crop and animal production
    (111, 112), which the NREL industrial inventory does not cover?
-3. **Territory polygons.** No reachable endpoint served the national HIFLD
-   layer to CI (services1 HTTP 400, services6 a 59-polygon regional copy,
-   NASA mirror unreachable). Which copy should be used (e.g., a file the
-   maintainer provides, or an archived download)? Until then utilities come
-   from EIA-861 county listings (`utility_method="county"`).
 
 Resolved in draft 2: threshold metric (decision 6), nameplate (6b), data
 centers (15), EIA readers (16), utility assignment (11), hourly shapes
@@ -304,4 +302,5 @@ centers (15), EIA readers (16), utility assignment (11), hourly shapes
 overlap fields (11b), no `loads` dependency (19), coordinates (20).
 Resolved in draft 4: FRS size filter (21). Resolved in draft 5:
 agriculture, mining and water shapes (18, 22). Draft 6: NEMS reviewed,
-not used (23). Draft 7: decisions 24–28 proposed with the first implementation.
+not used (23). Draft 7: decisions 24–28 proposed with the first implementation. Draft 8:
+territory polygons found (11c) and ZIP code step proposed (29).

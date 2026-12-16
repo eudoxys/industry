@@ -58,11 +58,13 @@ def test_territory():
     from industry import Territory # pylint: disable=import-outside-toplevel
     territory = Territory(YEAR)
     if len(territory.polygons) == 0:
-        pytest.xfail("no endpoint serves the national HIFLD territory layer (see territory.py caveats)")
+        pytest.xfail("no territory endpoint answered (see territory.py caveats)")
     assert len(territory.polygons) > 2000
     found = territory.assign(STATE,"10003",latitude=39.74,longitude=-75.55) # Wilmington
     assert found["utility_method"] == "point" and found["utility"]
     assert found["ba"] == "PJM"
+    found = territory.assign(STATE,"10001",zipcode="19901") # Dover, no point
+    assert found["utility_method"] == "zip" and found["utility"]
 
 def test_catalog():
     """The Delaware catalog meets the package contract"""

@@ -49,8 +49,8 @@ Downloads and derived tables are cached under `{cache_dir}/industry/1/`, where
 Delete the folder or pass `refresh=True` (`--refresh`) to download again. A
 first national build downloads the FRS national file (360 MB), the GHGRP
 summary (30 MB), the EIA-860 annual files 2013 on, the CBP county file (100
-MB), the NREL inventory, the HIFLD territories, and the Census county
-boundaries.
+MB), the NREL inventory, the HIFLD territories (NBAM copy), the OpenEI ZIP
+code utility look-up, and the Census county boundaries.
 
 # Examples
 

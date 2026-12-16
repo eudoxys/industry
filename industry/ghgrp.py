@@ -54,8 +54,8 @@ class GHGRP(pd.DataFrame):
 
       - `frs_id`: EPA FRS Registry ID (text, `""` if not reported)
 
-      - `name`, `city`, `state`, `county`: facility name and location as
-        reported (county as reported, e.g., `"YOAKUM COUNTY"`)
+      - `name`, `city`, `state`, `county`, `zip`: facility name and location
+        as reported (county as reported, e.g., `"YOAKUM COUNTY"`; 5-digit ZIP)
 
       - `latitude`, `longitude`: degrees (WGS 84)
 
@@ -71,7 +71,7 @@ class GHGRP(pd.DataFrame):
     CACHEDIR = None
     """Unused; see `industry.set_cache_dir()`"""
 
-    CACHE_VERSION = 1
+    CACHE_VERSION = 2
     """@private Cache schema version"""
 
     PAGE = "https://www.epa.gov/ghgreporting/data-sets"
@@ -98,7 +98,7 @@ class GHGRP(pd.DataFrame):
           - `RuntimeError`: the data cannot be downloaded or read
         """
         cache = cache_entry("ghgrp.csv.gz",version=self.CACHE_VERSION)
-        data = None if refresh else read_table(cache,dtype={"frs_id":str,"naics":str},
+        data = None if refresh else read_table(cache,dtype={"frs_id":str,"naics":str,"zip":str},
             keep_default_na=False,na_values=[""])
         if data is None:
             data = self.build(self._download())
@@ -153,6 +153,8 @@ class GHGRP(pd.DataFrame):
             "city": data["City"].fillna("").str.strip(),
             "state": data["State"].fillna("").str.strip(),
             "county": data["County"].fillna("").str.strip(),
+            "zip": data["Zip Code"].fillna("").astype(str).str.replace(r"\.0$","",regex=True)
+                .str.strip().str[:5].str.zfill(5).where(data["Zip Code"].notna(),""),
             "latitude": pd.to_numeric(data["Latitude"],errors="coerce"),
             "longitude": pd.to_numeric(data["Longitude"],errors="coerce"),
             "naics": data["Primary NAICS Code"].map(clean),
