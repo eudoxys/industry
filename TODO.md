@@ -6,7 +6,9 @@
 
 - [x] FRS size filter decided (see `DESIGN.md` draft 4, decision 21)
 
-- [ ] Agree `DESIGN.md` draft 4 and resolve its open question (agriculture/mining/water shapes)
+- [x] Agriculture, mining and water shapes decided (see `DESIGN.md` draft 5, decisions 18, 22)
+
+- [ ] Agree `DESIGN.md` draft 5 (no open questions)
 
 # Data accessors
 
@@ -16,7 +18,7 @@
 - [ ] `Establishments` Census CBP counts
 - [ ] `eia.Form860`, `eia.Form861*` annual readers (eudoxys/eia PR #54)
 - [ ] `Territory` utility from HIFLD retail service territory polygons, BA from EIA-861
-- [ ] `LoadShape` NAICS hourly shapes from NLR GDR 1832 and Census QPC (EPRI excluded, decision 17; no `loads` dependency, decision 19)
+- [ ] `LoadShape` NAICS hourly shapes from NLR GDR 1832, Census QPC, and OpenEI 6461 (water) (EPRI excluded, decision 17; no `loads` dependency, decision 19)
 
 # Catalog
 

@@ -1,9 +1,10 @@
-# eudoxys/industry — package design (draft 4)
+# eudoxys/industry — package design (draft 5)
 
 Status: draft for review, 2026-12-15; maintainer answers to draft 1 open
 questions recorded 2026-12-16 (decisions 6, 6b, 11, 12, 15–18); draft 2
 review recorded 2026-12-16 (decisions 6b, 11b, 18, 19, 20); FRS size
-filter recorded 2026-12-16 (decision 21)
+filter recorded 2026-12-16 (decision 21); agriculture, mining and water
+shapes recorded 2026-12-16 (decisions 18, 22)
 
 ## Purpose
 
@@ -59,10 +60,11 @@ reversed decision in place and note the date.
 | 15 | Data centers (NAICS 518210) are excluded; they are handled in `eudoxys/datacenters`. Maintainer decision 2026-12-16. |
 | 16 | Annual EIA-860 plant and EIA-861 service territory, sales and BA tables are read with `eudoxys/eia` (`Form860`, `Form861Territory`, `Form861Sales`, `Form861BA`), added in eudoxys/eia#53 / PR eudoxys/eia#54, not inside this package. Maintainer decision 2026-12-16. |
 | 17 | EPRI Load Shape Library data are not used. EPRI's terms of use (effective 2026-10-22) bar copying, redistribution and networked use of site content without EPRI's written permission, and bar processing EPRI data with generative-AI tools without EPRI's prior written approval. Maintainer decision 2026-12-16: use EPRI only if the license permits, otherwise compile shapes from other sources (decision 18). |
-| 18 | Hourly shapes are compiled from openly licensed or public-domain sources: (a) manufacturing (NAICS 31–33): operating schedules from the NLR "Hourly Thermal Load Profiles for U.S. Manufacturing Subsectors" (GDR submission 1832, CC BY 4.0; 63 subsectors, MECS 2022, QPC-based quarterly and hourly operating schedules), applied to the facility's electric load; (b) Census Quarterly Survey of Plant Capacity Utilization plant hours per week by NAICS (public domain), where (a) lacks the subsector; (c) agriculture (NAICS 11), mining (21) and water/sewage (2213): continuous operation (flat) until an openly licensed source is found (Open questions). `eudoxys/loads` is not a source (decision 19). Edited 2026-12-16 (draft 2 used the `loads.Agriculture` shape for agriculture). Each row records the shape source in `shape_source`. |
+| 18 | Hourly shapes are compiled from openly licensed or public-domain sources: (a) manufacturing (NAICS 31–33): operating schedules from the NLR "Hourly Thermal Load Profiles for U.S. Manufacturing Subsectors" (GDR submission 1832, CC BY 4.0; 63 subsectors, MECS 2022, QPC-based quarterly and hourly operating schedules), applied to the facility's electric load; (b) Census Quarterly Survey of Plant Capacity Utilization plant hours per week by NAICS (public domain), where (a) lacks the subsector; (c) water and sewage (NAICS 2213): a monthly shape compiled from "The Urban Energy-Water Nexus: Utility-Level Water Flows and Embedded Energy" (OpenEI submission 6461, University of Illinois for DOE, CC BY 4.0; monthly drinking-water and wastewater embedded energy for 56 and 70 US cities, mostly FY2012), normalized by month and held flat within each month; (d) agriculture (NAICS 11) and mining (21): continuous operation (flat), because no openly licensed source was found (decision 22). `eudoxys/loads` is not a source (decision 19). Edited 2026-12-16 (draft 2 used the `loads.Agriculture` shape for agriculture; draft 5 adds the water shape). Each row records the shape source in `shape_source`. |
 | 19 | `industry` does not depend on `eudoxys/loads`, for data or code: `loads` is meant to use `industry` as a data source, and the reverse would be circular. Sources `loads` also reads (e.g., the NREL county inventory) are read directly from their publishers. Maintainer decision 2026-12-16. |
 | 20 | Each row carries the facility's `latitude` and `longitude` (WGS 84 degrees) when a source reports them: EIA-860 plant coordinates first, then GHGRP, then FRS. They are NA for synthetic facilities and records without coordinates; `location_source` names the source. Maintainer decision 2026-12-16. |
 | 21 | FRS size filter: an FRS facility is kept when the largest size value found for it in any available source exceeds 1 MW. Every available source counts (a reported nameplate or service capacity, EIA-860 or GHGRP data linked through the FRS Registry ID, or the modeled `peak_MW / 0.8` from its allocated energy), and the largest of them is compared with the threshold, consistent with decisions 6 and 6b. FRS program links (Title V, NPDES major, TRI) are not used as a filter. Maintainer decision 2026-12-16. |
+| 22 | Search for openly licensed agriculture, mining and water shapes (2026-12-16). EPRI's own documentation of how it built its shapes was not inspected: EPRI's terms of use bar using generative-AI tools to analyze or process content derived from EPRI research, data or deliverables without EPRI's prior written approval. Searched instead: no openly licensed US hourly or seasonal shape for irrigation pumping or mining was found (open European datasets such as ELMAS and the German DemandRegio sector profiles exist, but are not US); for water and sewage, only monthly data were found (decision 18c). LBNL Shape Maker (2026) generates hypothetical shapes from user parameters, not measured data, and SIELS (ORNL, 2026) covers seven energy-intensive manufacturing subsectors from California meter data; neither is used for these sectors. Agriculture and mining stay flat. Maintainer decision 2026-12-16. |
 
 ## Conventions shared with `eudoxys/loads` (style only, not a dependency; decision 19)
 
@@ -121,8 +123,9 @@ returns one row per facility active in `year` with `nameplate_MW > 1` (decision 
 | utility | HIFLD Electric Retail Service Territories polygons (ORNL; HIFLD Open, public domain; archived copies on DataLumos and the NASA NCCS ArcGIS mirror since HIFLD Open closed in 2025) | EIA-861 service territory counties (`eia.Form861Territory`) | EIA-860 plant T&D owner (`eia.Form860`), reported |
 | BA | EIA-861 sales to ultimate customers (`eia.Form861Sales`) | EIA-861 BA by state (`eia.Form861BA`) | EIA-860 plant BA, reported |
 | hourly shape, manufacturing | NLR GDR 1832 hourly manufacturing load schedule (CC BY 4.0) | Census QPC plant hours per week by NAICS | — |
-| hourly shape, mining and water | flat (continuous operation) | — | — |
-| hourly shape, agriculture | flat (continuous operation; Open questions) | — | — |
+| hourly shape, water and sewage | OpenEI submission 6461 monthly embedded energy (CC BY 4.0), flat within month | flat | — |
+| hourly shape, mining | flat (continuous operation) | — | — |
+| hourly shape, agriculture | flat (continuous operation; decision 22) | — | — |
 
 ## Method
 
@@ -197,7 +200,7 @@ Key: `(facility_id, year)`.
 | `ba` | str | EIA BA code (decision 12) |
 | `agricultural` | bool | decision 8 |
 | `basis` | str | `registry`, `synthetic`, `override` |
-| `shape_source` | str | `nlr_gdr1832`, `qpc`, `flat`, or `override` (decision 18) |
+| `shape_source` | str | `nlr_gdr1832`, `qpc`, `openei6461`, `flat`, or `override` (decision 18) |
 | `sources` | str | `+`-joined: `ghgrp`, `eia860`, `frs`, `nrel`, `cbp` |
 
 Example rows (values are illustrative only):
@@ -247,9 +250,12 @@ rows per year, under 5 MB compressed.
   retail choice areas) are resolved by decision 11b and flagged.
 - No public source is known to report facility service capacity for most
   facilities, so `nameplate_MW` will usually be `peak_MW / 0.8`.
-- Flat shapes for agriculture, mining and water give `peak_MW` equal to
+- Flat shapes for agriculture and mining give `peak_MW` equal to
   `average_MW`, and their peak and minimum day and hour carry no
-  information; irrigation load in particular is seasonal.
+  information; irrigation load in particular is seasonal. The monthly
+  water shape gives the peak and minimum month, but the day and hour
+  within that month carry no information, and the 56-70 cities in
+  OpenEI 6461 are mostly large urban utilities.
 - FRS and GHGRP coordinates can mark a mailing address or a stack, not the
   service point; a facility near a territory boundary can be assigned to
   the wrong utility.
@@ -263,12 +269,11 @@ rows per year, under 5 MB compressed.
 
 ## Open questions
 
-1. **Agricultural, mining and water shapes.** Openly licensed hourly or
-   monthly shapes for irrigation pumping (NAICS 111), mining (21) and
-   water/sewage (2213) to replace flat operation (decision 18).
+None at this time.
 
 Resolved in draft 2: threshold metric (decision 6), nameplate (6b), data
 centers (15), EIA readers (16), utility assignment (11), hourly shapes
 (17, 18). Resolved in draft 3: nameplate sources (6b), territory ties and
 overlap fields (11b), no `loads` dependency (19), coordinates (20).
-Resolved in draft 4: FRS size filter (21).
+Resolved in draft 4: FRS size filter (21). Resolved in draft 5:
+agriculture, mining and water shapes (18, 22).
