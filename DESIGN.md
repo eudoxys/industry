@@ -1,8 +1,9 @@
-# eudoxys/industry — package design (draft 3)
+# eudoxys/industry — package design (draft 4)
 
 Status: draft for review, 2026-12-15; maintainer answers to draft 1 open
 questions recorded 2026-12-16 (decisions 6, 6b, 11, 12, 15–18); draft 2
-review recorded 2026-12-16 (decisions 6b, 11b, 18, 19, 20)
+review recorded 2026-12-16 (decisions 6b, 11b, 18, 19, 20); FRS size
+filter recorded 2026-12-16 (decision 21)
 
 ## Purpose
 
@@ -61,6 +62,7 @@ reversed decision in place and note the date.
 | 18 | Hourly shapes are compiled from openly licensed or public-domain sources: (a) manufacturing (NAICS 31–33): operating schedules from the NLR "Hourly Thermal Load Profiles for U.S. Manufacturing Subsectors" (GDR submission 1832, CC BY 4.0; 63 subsectors, MECS 2022, QPC-based quarterly and hourly operating schedules), applied to the facility's electric load; (b) Census Quarterly Survey of Plant Capacity Utilization plant hours per week by NAICS (public domain), where (a) lacks the subsector; (c) agriculture (NAICS 11), mining (21) and water/sewage (2213): continuous operation (flat) until an openly licensed source is found (Open questions). `eudoxys/loads` is not a source (decision 19). Edited 2026-12-16 (draft 2 used the `loads.Agriculture` shape for agriculture). Each row records the shape source in `shape_source`. |
 | 19 | `industry` does not depend on `eudoxys/loads`, for data or code: `loads` is meant to use `industry` as a data source, and the reverse would be circular. Sources `loads` also reads (e.g., the NREL county inventory) are read directly from their publishers. Maintainer decision 2026-12-16. |
 | 20 | Each row carries the facility's `latitude` and `longitude` (WGS 84 degrees) when a source reports them: EIA-860 plant coordinates first, then GHGRP, then FRS. They are NA for synthetic facilities and records without coordinates; `location_source` names the source. Maintainer decision 2026-12-16. |
+| 21 | FRS size filter: an FRS facility is kept when the largest size value found for it in any available source exceeds 1 MW. Every available source counts (a reported nameplate or service capacity, EIA-860 or GHGRP data linked through the FRS Registry ID, or the modeled `peak_MW / 0.8` from its allocated energy), and the largest of them is compared with the threshold, consistent with decisions 6 and 6b. FRS program links (Title V, NPDES major, TRI) are not used as a filter. Maintainer decision 2026-12-16. |
 
 ## Conventions shared with `eudoxys/loads` (style only, not a dependency; decision 19)
 
@@ -112,7 +114,7 @@ returns one row per facility active in `year` with `nameplate_MW > 1` (decision 
 | output | primary source | fallback | anchor/reconciliation |
 |---|---|---|---|
 | named facilities, NAICS, location, years | EPA GHGRP data summary spreadsheets (reporting years 2010–latest) | — | — |
-| named facilities, NAICS, location | EPA FRS national combined CSV (facilities, NAICS, program links) | ECHO FRS download | restricted to facilities with a major-source program link (decision pending; Open questions) |
+| named facilities, NAICS, location | EPA FRS national combined CSV (facilities, NAICS, program links) | ECHO FRS download | kept when the largest size value found in any available source exceeds 1 MW (decision 21) |
 | facilities hosting generators | EIA-860 plant file (`eia.Form860`), sectors 6 and 7 (industrial non-CHP, CHP), with primary purpose NAICS; generator operating and retirement years from `eia.Form860m` | — | — |
 | annual electricity by county and NAICS | NREL county-level industrial and agricultural energy use (data.nlr.gov submission 97) | EIA MECS 2018/2022 regional electricity by NAICS × CBP employment | EIA-861 state industrial sales by year (decision 10) |
 | establishment counts and size | Census County Business Patterns (CBP) by county, NAICS, employment size class | USDA Census of Agriculture irrigation for NAICS 111 | — |
@@ -259,10 +261,7 @@ rows per year, under 5 MB compressed.
 
 ## Open questions
 
-1. **FRS filter.** Draft 2 review (2026-12-16): use the largest of the three
-   values EPA reports. Which three values are meant needs confirming
-   before this becomes a decision.
-2. **Agricultural, mining and water shapes.** Openly licensed hourly or
+1. **Agricultural, mining and water shapes.** Openly licensed hourly or
    monthly shapes for irrigation pumping (NAICS 111), mining (21) and
    water/sewage (2213) to replace flat operation (decision 18).
 
@@ -270,3 +269,4 @@ Resolved in draft 2: threshold metric (decision 6), nameplate (6b), data
 centers (15), EIA readers (16), utility assignment (11), hourly shapes
 (17, 18). Resolved in draft 3: nameplate sources (6b), territory ties and
 overlap fields (11b), no `loads` dependency (19), coordinates (20).
+Resolved in draft 4: FRS size filter (21).

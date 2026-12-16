@@ -4,7 +4,9 @@
 
 - [x] Draft 2 review recorded (see `DESIGN.md` draft 3, decisions 6b, 11b, 18–20)
 
-- [ ] Agree `DESIGN.md` draft 3 and resolve its open questions (FRS filter values, agriculture/mining/water shapes)
+- [x] FRS size filter decided (see `DESIGN.md` draft 4, decision 21)
+
+- [ ] Agree `DESIGN.md` draft 4 and resolve its open question (agriculture/mining/water shapes)
 
 # Data accessors
 
