@@ -1,10 +1,11 @@
-# eudoxys/industry — package design (draft 5)
+# eudoxys/industry — package design (draft 6)
 
 Status: draft for review, 2026-12-15; maintainer answers to draft 1 open
 questions recorded 2026-12-16 (decisions 6, 6b, 11, 12, 15–18); draft 2
 review recorded 2026-12-16 (decisions 6b, 11b, 18, 19, 20); FRS size
 filter recorded 2026-12-16 (decision 21); agriculture, mining and water
-shapes recorded 2026-12-16 (decisions 18, 22)
+shapes recorded 2026-12-16 (decisions 18, 22); NEMS review recorded
+2026-12-16 (decision 23)
 
 ## Purpose
 
@@ -65,6 +66,7 @@ reversed decision in place and note the date.
 | 20 | Each row carries the facility's `latitude` and `longitude` (WGS 84 degrees) when a source reports them: EIA-860 plant coordinates first, then GHGRP, then FRS. They are NA for synthetic facilities and records without coordinates; `location_source` names the source. Maintainer decision 2026-12-16. |
 | 21 | FRS size filter: an FRS facility is kept when the largest size value found for it in any available source exceeds 1 MW. Every available source counts (a reported nameplate or service capacity, EIA-860 or GHGRP data linked through the FRS Registry ID, or the modeled `peak_MW / 0.8` from its allocated energy), and the largest of them is compared with the threshold, consistent with decisions 6 and 6b. FRS program links (Title V, NPDES major, TRI) are not used as a filter. Maintainer decision 2026-12-16. |
 | 22 | Search for openly licensed agriculture, mining and water shapes (2026-12-16). EPRI's own documentation of how it built its shapes was not inspected: EPRI's terms of use bar using generative-AI tools to analyze or process content derived from EPRI research, data or deliverables without EPRI's prior written approval. Searched instead: no openly licensed US hourly or seasonal shape for irrigation pumping or mining was found (open European datasets such as ELMAS and the German DemandRegio sector profiles exist, but are not US); for water and sewage, only monthly data were found (decision 18c). LBNL Shape Maker (2026) generates hypothetical shapes from user parameters, not measured data, and SIELS (ORNL, 2026) covers seven energy-intensive manufacturing subsectors from California meter data; neither is used for these sectors. Agriculture and mining stay flat. Maintainer decision 2026-12-16. |
+| 23 | EIA NEMS (github.com/EIAgov/NEMS, AEO2025 snapshot of 2026-06-26) adds no usable load-shape data. Its Electricity Market Module has three national industrial shapes (`INDPMXXX` primary, `INDSHXXX` shift, `INDMSXXX` miscellaneous, plus `INDH2XXX` electrolyzers in `input/emm/emm_db/SYSLOAD_RDB.xlsx`), each a typical day for 12 months × 3 day types × 24 hours. `source/ind.f` assigns food, paper, chemicals, steel, aluminum and refining to primary; metal-based durables to shift; and agriculture, mining, construction and all other industries together to miscellaneous. There is no agriculture, mining or water shape (water and sewage are not in the NEMS industrial sector), and the manufacturing shapes are coarser than NLR GDR 1832 (decision 18). The NEMS end-use shapes trace to EPRI's RELOAD/HELM data (EPRI-derived, decision 17), and the repository states only that its contents are governed by specific licenses. NEMS is not used as a shape source. Maintainer request 2026-12-16; EPRI's NESSIE confirmed by the maintainer as not usable. |
 
 ## Conventions shared with `eudoxys/loads` (style only, not a dependency; decision 19)
 
@@ -276,4 +278,5 @@ centers (15), EIA readers (16), utility assignment (11), hourly shapes
 (17, 18). Resolved in draft 3: nameplate sources (6b), territory ties and
 overlap fields (11b), no `loads` dependency (19), coordinates (20).
 Resolved in draft 4: FRS size filter (21). Resolved in draft 5:
-agriculture, mining and water shapes (18, 22).
+agriculture, mining and water shapes (18, 22). Draft 6: NEMS reviewed,
+not used (23).
