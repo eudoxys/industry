@@ -94,6 +94,8 @@ class Territory: # pylint: disable=too-many-instance-attributes
     """@private Cache schema version"""
 
     URLS = [
+        "https://services1.arcgis.com/Hp6G80Pky0om7QvQ/ArcGIS/rest/services/"
+            "Retail_Service_Territories/FeatureServer/0/query",
         "https://services6.arcgis.com/tboeqGwETr5ppr5Q/ArcGIS/rest/services/"
             "Electric_Retail_Service_Territories/FeatureServer/0/query",
         "https://maps.nccs.nasa.gov/mapping/rest/services/hifld_open/energy/MapServer/26/query",
@@ -102,6 +104,10 @@ class Territory: # pylint: disable=too-many-instance-attributes
 
     PAGE_SIZE = 1000
     """Features requested per page"""
+
+    MIN_FEATURES = 2000
+    """Fewest features accepted from an endpoint (the national layer has
+    about 2,900; smaller layers are regional copies and are skipped)"""
 
     SIMPLIFY = 0.001
     """Geometry simplification tolerance requested from the server (degrees)"""
@@ -244,10 +250,15 @@ class Territory: # pylint: disable=too-many-instance-attributes
             features,errors = None,[]
             for url in cls.URLS:
                 try:
-                    features = cls._query(url)
-                    break
+                    found = cls._query(url)
                 except RuntimeError as err:
                     errors.append(str(err))
+                    continue
+                if len(found) >= cls.MIN_FEATURES:
+                    features = found
+                    _logger.debug(f"{len(found)} territories from {url}")
+                    break
+                errors.append(f"{url} returned only {len(found)} features")
             if features is None:
                 raise RuntimeError(f"HIFLD territories not available: {errors}")
             with gzip.open(cache.pathname,"wt",encoding="utf-8") as fh:

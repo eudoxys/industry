@@ -68,3 +68,17 @@ def test_normalize_county():
     assert normalize_county("NEW CASTLE COUNTY") == normalize_county("New Castle")
     assert normalize_county("Saint Louis") == normalize_county("St. Louis County")
     assert normalize_county("Baltimore City") != normalize_county("Baltimore")
+
+def test_territories_minimum(monkeypatch):
+    """Endpoints returning a regional subset are skipped for the next one"""
+    square = {"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,0]]]}
+    small = [{"properties":{"ID":"1","NAME":"A"},"geometry":square}]
+    large = [{"properties":{"ID":str(n),"NAME":"B"},"geometry":square} for n in range(3)]
+    monkeypatch.setattr(Territory,"MIN_FEATURES",3)
+    monkeypatch.setattr(Territory,"URLS",["small","large"])
+    monkeypatch.setattr(Territory,"_query",classmethod(lambda cls,url: small if url == "small" else large))
+    assert len(Territory.territories()) == 3
+    monkeypatch.setattr(Territory,"URLS",["small"])
+    import pytest # pylint: disable=import-outside-toplevel
+    with pytest.raises(RuntimeError,match="only 1 features"):
+        Territory.territories(refresh=True)
