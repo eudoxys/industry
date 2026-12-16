@@ -1,11 +1,12 @@
-# eudoxys/industry — package design (draft 1)
+# eudoxys/industry — package design (draft 2)
 
-Status: draft for review, 2026-12-15
+Status: draft for review, 2026-12-15; maintainer answers to draft 1 open
+questions recorded 2026-12-16 (decisions 6, 6b, 11, 12, 15–18)
 
 ## Purpose
 
 `industry` builds a catalog of US industrial and agricultural electric loads
-whose modeled peak demand exceeds 1 MW, for each year from 2018 on. Each
+whose nameplate load exceeds 1 MW, for each year from 2018 on. Each
 catalog row is one facility (named, from a public registry) or one synthetic
 facility (unnamed, from county establishment counts) with its NAICS code,
 location, years of operation, serving utility and balancing authority, and
@@ -21,8 +22,8 @@ The `basis` column records how each row's load was obtained.
 Excluded:
 - county-level hourly industrial and agricultural load for network models,
   which is in `eudoxys/loads` (`loads.Industry`, `loads.Agriculture`);
-- data centers, crypto mining and other NAICS 518/5112 loads, which are in
-  `eudoxys/datacenters` (proposed; see Open questions);
+- data centers (NAICS 518210) and other computing loads, which are in
+  `eudoxys/datacenters` (decision 15);
 - electricity generation (NAICS 2211) and generator nameplate, which are in
   `eudoxys/generation` and `eudoxys/eia`.
 
@@ -41,15 +42,20 @@ reversed decision in place and note the date.
 | 3 | Delivered as the `eudoxys/industry` package (this repo), with a cached national catalog. Agreed with maintainer 2026-12-15. |
 | 4 | Coverage is all US states and DC in the first build, not WECC only. Agreed with maintainer 2026-12-15. |
 | 5 | A row is one facility in one calendar year. Facility-level columns (`naics`, `name`, location, `year_start`, `year_end`, `agricultural`) repeat across a facility's years. |
-| 6 | The 1 MW threshold applies to modeled annual `peak_MW` in that year (proposed; see Open questions). |
+| 6 | The 1 MW threshold applies to `nameplate_MW` (decision 6b): a facility-year is kept when `nameplate_MW > 1`. Edited 2026-12-16 (draft 1 proposed modeled `peak_MW`); maintainer decision. |
+| 6b | `nameplate_MW` is the largest nameplate (service capacity) value reported for the facility by any source; `nameplate_source` names that source. When no source reports one, `nameplate_MW = peak_MW / 0.8` (peak load is 80% of nameplate) and `nameplate_source` is `modeled`. Maintainer decision 2026-12-16. |
 | 7 | Times of peak and minimum are reported in local standard time (no DST), hour-beginning, `hour` 0–23, `doy` 1–366. |
 | 8 | `agricultural` is true when the 6-digit NAICS code starts with `11` (crop and animal production, forestry, fishing, and support activities). |
 | 9 | `basis` takes one of `registry` (named facility, energy allocated from county totals), `synthetic` (unnamed facility from establishment counts), or `override` (user-supplied measured data; decision 14). |
 | 10 | The annual energy anchor is NREL county-by-NAICS electricity scaled to each year by EIA-861 state industrial retail sales; county totals of the catalog are forced to match the anchor for each county and 3-digit NAICS, and differences from EIA state totals are reported, not forced. |
-| 11 | Utility is the EIA-861 utility with the largest industrial sales in the state among those whose service territory includes the facility county; EIA-860 plant-reported utility and BA take precedence where the facility hosts an EIA-860 plant. |
-| 12 | BA is the EIA-861 balancing authority reported for the chosen utility in that state and year; EIA-860 plant BA takes precedence as in decision 11. |
+| 11 | Utility is the retail service territory polygon (HIFLD Electric Retail Service Territories) that contains the facility's latitude/longitude. Facilities without coordinates (synthetic rows, some FRS records) take the territory covering the largest share of the county's area among utilities that EIA-861 lists for that county. Where the facility hosts an EIA-860 plant, the plant's transmission/distribution system owner is compared with the polygon result and differences are reported, not forced. Edited 2026-12-16 (draft 1 used county lists and EIA-860 precedence); maintainer decision. |
+| 12 | BA is the balancing authority EIA-861 Sales to Ultimate Customers reports for the chosen utility in that state and year (the BA with the most retail sales when several are reported). Where the facility hosts an EIA-860 plant, the plant's BA is compared and differences are reported. Edited 2026-12-16 to follow decision 11. |
 | 13 | Facility identity is the FRS Registry ID where one exists; GHGRP and EIA-860 records are linked to FRS through the EPA crosswalks; synthetic facilities get IDs `SYN-<county FIPS>-<NAICS>-<n>`. |
 | 14 | A user can supply measured hourly load for a facility (`override=`); its statistics then replace the modeled ones and `basis` becomes `override`. |
+| 15 | Data centers (NAICS 518210) are excluded; they are handled in `eudoxys/datacenters`. Maintainer decision 2026-12-16. |
+| 16 | Annual EIA-860 plant and EIA-861 service territory, sales and BA tables are read with `eudoxys/eia` (`Form860`, `Form861Territory`, `Form861Sales`, `Form861BA`), added in eudoxys/eia#53 / PR eudoxys/eia#54, not inside this package. Maintainer decision 2026-12-16. |
+| 17 | EPRI Load Shape Library data are not used. EPRI's terms of use (effective 2026-10-22) bar copying, redistribution and networked use of site content without EPRI's written permission, and bar processing EPRI data with generative-AI tools without EPRI's prior written approval. Maintainer decision 2026-12-16: use EPRI only if the license permits, otherwise compile shapes from other sources (decision 18). |
+| 18 | Hourly shapes are compiled from openly licensed or public-domain sources: (a) manufacturing (NAICS 31–33): operating schedules from the NLR "Hourly Thermal Load Profiles for U.S. Manufacturing Subsectors" (GDR submission 1832, CC BY 4.0; 63 subsectors, MECS 2022, QPC-based quarterly and hourly operating schedules), applied to the facility's electric load; (b) Census Quarterly Survey of Plant Capacity Utilization plant hours per week by NAICS (public domain), where (a) lacks the subsector; (c) agriculture (NAICS 11): the `loads.Agriculture` shape; (d) mining (21) and water/sewage (2213): continuous operation (flat) until a source is found. Each row records the shape source in `shape_source`. |
 
 ## Conventions inherited from `eudoxys/loads`
 
@@ -74,7 +80,7 @@ industry/
   eia860.py         EIA860Industrial: EIA-860 plants with industrial sector codes, EIA860Industrial(year,refresh=False)
   inventory.py      Inventory: NREL county x NAICS electricity, scaled by year, Inventory(year,refresh=False)
   establishments.py Establishments: Census CBP county x NAICS x size-class counts, Establishments(year,refresh=False)
-  territory.py      Territory: EIA-861 utility and BA by county, Territory(year,refresh=False)
+  territory.py      Territory: utility and BA for a point or county, Territory(year,refresh=False)
   loadshape.py      LoadShape: hourly shape by NAICS, LoadShape(naics,year,timezone)
   cli.py            CLI main()
 ```
@@ -85,7 +91,7 @@ industry/
 Catalog(year:int,state:str=None,county:str=None,*,override:dict=None,refresh:bool=False)
 ```
 
-returns one row per facility active in `year` with `peak_MW > 1`.
+returns one row per facility active in `year` with `nameplate_MW > 1` (decision 6).
 
 | class | columns |
 |---|---|
@@ -93,7 +99,7 @@ returns one row per facility active in `year` with `peak_MW > 1`.
 | `Facilities` | `facility_id`, `name`, `naics`, `state`, `county`, `fips`, `latitude`, `longitude`, `year_start`, `year_end`, `sources` |
 | `Inventory` | index `(fips, naics)`; `elec_MWh` |
 | `Establishments` | index `(fips, naics, size_class)`; `establishments`, `employees` |
-| `Territory` | index `fips`; `utility_id`, `utility`, `ba` |
+| `Territory` | `.locate(latitude,longitude)` and `.county(fips)` → `utility_id`, `utility`, `ba` |
 | `LoadShape` | index `timestamp` (UTC); `shape_pu` (mean 1.0) |
 
 ## Sources
@@ -102,11 +108,13 @@ returns one row per facility active in `year` with `peak_MW > 1`.
 |---|---|---|---|
 | named facilities, NAICS, location, years | EPA GHGRP data summary spreadsheets (reporting years 2010–latest) | — | — |
 | named facilities, NAICS, location | EPA FRS national combined CSV (facilities, NAICS, program links) | ECHO FRS download | restricted to facilities with a major-source program link (decision pending; Open questions) |
-| facilities hosting generators, utility, BA | EIA-860 plant file, sectors 5 and 7 (industrial non-CHP, CHP); generator operating and retirement years | — | — |
+| facilities hosting generators | EIA-860 plant file (`eia.Form860`), sectors 6 and 7 (industrial non-CHP, CHP), with primary purpose NAICS; generator operating and retirement years from `eia.Form860m` | — | — |
 | annual electricity by county and NAICS | NREL county-level industrial and agricultural energy use (data.nlr.gov submission 97) | EIA MECS 2018/2022 regional electricity by NAICS × CBP employment | EIA-861 state industrial sales by year (decision 10) |
 | establishment counts and size | Census County Business Patterns (CBP) by county, NAICS, employment size class | USDA Census of Agriculture irrigation for NAICS 111 | — |
-| utility, BA | EIA-861 service territory, sales to ultimate customers, balancing authority files | — | — |
-| hourly shape | NAICS shift schedule from Census Quarterly Survey of Plant Capacity Utilization (hours per week) | flat (as in `loads.Industry`) | — |
+| utility | HIFLD Electric Retail Service Territories polygons (ORNL; HIFLD Open, public domain; archived copies on DataLumos and the NASA NCCS ArcGIS mirror since HIFLD Open closed in 2025) | EIA-861 service territory counties (`eia.Form861Territory`) | EIA-860 plant T&D owner (`eia.Form860`), reported |
+| BA | EIA-861 sales to ultimate customers (`eia.Form861Sales`) | EIA-861 BA by state (`eia.Form861BA`) | EIA-860 plant BA, reported |
+| hourly shape, manufacturing | NLR GDR 1832 hourly manufacturing load schedule (CC BY 4.0) | Census QPC plant hours per week by NAICS | — |
+| hourly shape, mining and water | flat (continuous operation) | — | — |
 | agricultural hourly shape | irrigation-season shape from `loads.Agriculture` | flat | — |
 
 ## Method
@@ -114,7 +122,7 @@ returns one row per facility active in `year` with `peak_MW > 1`.
 1. **Universe.** Load GHGRP (excluding NAICS 2211 and supplier-only
    reporters), EIA-860 plants with industrial sector codes, and FRS
    facilities with NAICS in 11, 21, 2213, 31–33, 42 (warehousing with
-   refrigeration), 493. Link through FRS Registry ID; merge duplicates; keep
+   refrigeration), 493. Drop NAICS 518210 (decision 15). Link through FRS Registry ID; merge duplicates; keep
    the most specific NAICS (6-digit, GHGRP first, then EIA-860, then FRS).
 2. **Years.** `year_start` is the earliest of the first GHGRP reporting
    year and the earliest operating year of a hosted EIA-860 generator;
@@ -131,15 +139,16 @@ returns one row per facility active in `year` with `peak_MW > 1`.
    for the facility's size class times MECS MWh per employee.
 5. **Synthetic remainder.** Energy left after named facilities is assigned
    to synthetic facilities, one per CBP establishment in the size classes
-   whose modeled peak exceeds 1 MW.
+   whose modeled nameplate (`peak_MW / 0.8`) exceeds 1 MW.
 6. **Shape.** Multiply each facility's average MW by its NAICS `LoadShape`
-   for the year to get 8760/8784 hourly MW; compute `average_MW`,
+   (decision 18) for the year to get 8760/8784 hourly MW; compute `average_MW`,
    `peak_MW`, `peak_doy`, `peak_hour`, `minimum_MW`, `minimum_doy`,
    `minimum_hour` per decision 7.
-7. **Nameplate.** `nameplate_MW = peak_MW / utilization`, with
-   `utilization` an assumption (0.8 default; see Open questions).
-8. **Filter.** Keep rows with `peak_MW > 1` (decision 6).
-9. **Utility and BA.** Apply decisions 11 and 12.
+7. **Nameplate.** Take the largest nameplate value any source reports for
+   the facility; otherwise `nameplate_MW = peak_MW / 0.8` (decision 6b).
+8. **Filter.** Keep rows with `nameplate_MW > 1` (decision 6).
+9. **Utility and BA.** Locate each facility in the retail service territory
+   polygons, then apply decisions 11 and 12.
 10. **Report.** Log county/NAICS cells where named facilities exceed the
     anchor (named weights rescaled down) and state totals that differ from
     EIA-861 by more than the reporting tolerance (no pass/fail threshold
@@ -162,7 +171,8 @@ Key: `(facility_id, year)`.
 | `fips` | str | 5-digit county FIPS |
 | `year_start` | Int64 | first year of evidence of operation; may be before 2018 |
 | `year_end` | Int64 | last year of operation; NA if operating |
-| `nameplate_MW` | float | modeled (step 7) |
+| `nameplate_MW` | float | largest reported value, else `peak_MW / 0.8` (decision 6b) |
+| `nameplate_source` | str | source of `nameplate_MW`, or `modeled` |
 | `average_MW` | float | annual mean |
 | `peak_MW` | float | annual maximum hourly MW |
 | `peak_doy` | int | 1–366 |
@@ -170,11 +180,12 @@ Key: `(facility_id, year)`.
 | `minimum_MW` | float | annual minimum hourly MW |
 | `minimum_doy` | int | 1–366 |
 | `minimum_hour` | int | 0–23, local standard time, hour-beginning |
-| `utility` | str | EIA utility name |
+| `utility` | str | EIA utility name (decision 11) |
 | `utility_id` | int | EIA utility ID |
-| `ba` | str | EIA BA code |
+| `ba` | str | EIA BA code (decision 12) |
 | `agricultural` | bool | decision 8 |
 | `basis` | str | `registry`, `synthetic`, `override` |
+| `shape_source` | str | `nlr_gdr1832`, `qpc`, `loads_agriculture`, `flat`, or `override` (decision 18) |
 | `sources` | str | `+`-joined: `ghgrp`, `eia860`, `frs`, `nrel`, `cbp` |
 
 Example rows (values are illustrative only):
@@ -198,8 +209,10 @@ rows per year, under 5 MB compressed.
 | cache | `cache` ✔ |
 | county FIPS and names | `fips` ✔ |
 | EIA-861 monthly state sales | `eia.Form861mSales` ✔ |
-| EIA-861 annual service territory, utility sales, BA files | none; new `territory.py` (or new `eia.Form861` in `eudoxys/eia`, preferred; Open questions) |
-| EIA-860 annual plant file with sector codes | none; `eia.Form860m` lacks sector; new `eia860.py` |
+| EIA-861 annual service territory, utility sales, BA files | `eia.Form861Territory`, `eia.Form861Sales`, `eia.Form861BA`: eudoxys/eia PR #54 (open; issue #53) |
+| EIA-860 annual plant file with NAICS and T&D owner | `eia.Form860`: eudoxys/eia PR #54 (open; issue #53) |
+| retail service territory polygons | none; new `territory.py` reads the archived HIFLD layer |
+| manufacturing hourly schedules | none; new `loadshape.py` reads NLR GDR 1832 and Census QPC |
 | NREL county industrial inventory | `loads.Industry` aggregates NAICS away; new `inventory.py` reads the same source by NAICS |
 | agricultural irrigation shape | `loads.Agriculture` (flat today) |
 
@@ -215,9 +228,16 @@ rows per year, under 5 MB compressed.
 - CBP suppresses employment in small cells; size-class counts are kept.
 - CBP excludes most crop and animal production (NAICS 111, 112);
   agricultural synthetic facilities need USDA Census of Agriculture counts.
-- A county can have several utilities; decision 11 picks one, which is
-  wrong for some facilities. Lat/lon against utility service-area polygons
-  (HIFLD) would be better but adds a source.
+- HIFLD Open closed in 2025; the retail service territory layer (last
+  ORNL update 2024-09-30) is read from archived copies, so territory
+  changes after that date are not reflected. Overlapping polygons (e.g.,
+  retail choice areas) need a tie rule; draft: prefer the utility with
+  `Bundled` or `Delivery` service in EIA-861 sales.
+- No public source is known to report facility service capacity for most
+  facilities, so `nameplate_MW` will usually be `peak_MW / 0.8`.
+- NLR GDR 1832 schedules describe thermal end uses; using their operating
+  schedule for electric load is an assumption to validate (e.g., against
+  EIA-930 BA load in industrial-dominated BAs).
 - Peak and minimum timing comes from the NAICS shape, not the facility;
   facilities sharing a NAICS shape share peak and minimum hours.
 - MECS covers manufacturing (31–33) only; mining and agriculture
@@ -225,16 +245,15 @@ rows per year, under 5 MB compressed.
 
 ## Open questions
 
-1. **Threshold metric.** Is ">1 MW" peak, average, or nameplate? Draft uses
-   peak (decision 6).
-2. **Nameplate.** Keep `nameplate_MW = peak_MW / 0.8` as a labeled
-   assumption, or leave NA unless a source reports service capacity?
-3. **FRS filter.** Which FRS program links mark a facility as large enough
-   to keep (e.g., air major / Title V, NPDES major, TRI)?
-4. **Data centers.** Exclude NAICS 518 here (draft) or include them?
-5. **EIA-861 and EIA-860 annual files.** Add to `eudoxys/eia` (preferred)
-   or read them inside this package?
-6. **Utility assignment.** County-level (decision 11) or HIFLD service-area
-   polygons with facility lat/lon?
-7. **Hourly shapes.** CBP/QPC shift-based synthetic shapes (draft), EPRI
-   load shape library (licensing to check), or flat?
+1. **FRS filter.** Which FRS program links mark a facility as large enough
+   to keep (e.g., air major / Title V, NPDES major, TRI)? Unanswered in
+   draft 1 review.
+2. **Nameplate sources.** Which sources count as reporting a facility
+   nameplate (decision 6b)? Candidates: utility large-load interconnection
+   filings, ISO large-load queues, state PUC filings. None are national.
+3. **Service-territory ties.** Tie rule for overlapping territory polygons
+   (Known issues).
+
+Resolved in draft 2: threshold metric (decision 6), nameplate (6b), data
+centers (15), EIA readers (16), utility assignment (11), hourly shapes
+(17, 18).
