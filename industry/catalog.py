@@ -86,7 +86,8 @@ THRESHOLD_MW = 1.0
 COLUMNS = ["facility_id","year","naics","name","county","state","fips","latitude","longitude",
     "location_source","year_start","year_end","nameplate_MW","nameplate_source","average_MW",
     "peak_MW","peak_doy","peak_hour","minimum_MW","minimum_doy","minimum_hour","utility",
-    "utility_id","territory_overlap","territory_utilities","ba","agricultural","basis",
+    "utility_id","utility_method","territory_overlap","territory_utilities","ba","agricultural",
+    "basis",
     "shape_source","sources"]
 """Catalog columns, in order"""
 
@@ -106,9 +107,9 @@ class Catalog(pd.DataFrame):
     `longitude`, `location_source`, `year_start`, `year_end`), load
     (`nameplate_MW`, `nameplate_source`, `average_MW`, `peak_MW`,
     `peak_doy`, `peak_hour`, `minimum_MW`, `minimum_doy`, `minimum_hour`),
-    service (`utility`, `utility_id`, `territory_overlap`,
-    `territory_utilities`, `ba`), and provenance (`agricultural`, `basis`,
-    `shape_source`, `sources`). Times are local standard time,
+    service (`utility`, `utility_id`, `utility_method` (`point`, `county`, or
+    `none`), `territory_overlap`, `territory_utilities`, `ba`), and
+    provenance (`agricultural`, `basis`, `shape_source`, `sources`). Times are local standard time,
     hour-beginning (decision 7).
 
     Attributes
@@ -317,7 +318,7 @@ def build(year:int,facilities:pd.DataFrame,inventory:pd.DataFrame,establishments
     for row in data.itertuples(index=False):
         if territory is None:
             service.append({"utility_id":pd.NA,"utility":"","territory_overlap":False,
-                "territory_utilities":"","ba":""})
+                "territory_utilities":"","ba":"","utility_method":"none"})
             continue
         found = territory.assign(row.state,row.fips,row.latitude,row.longitude)
         service.append(found)
@@ -330,8 +331,8 @@ def build(year:int,facilities:pd.DataFrame,inventory:pd.DataFrame,establishments
                 "eia860":row.eia860_ba,"assigned":found["ba"]})
     service = pd.DataFrame(service,index=data.index,columns=["utility","utility_id",
         "territory_overlap","territory_utilities","ba","utility_method"])
-    data = pd.concat([data,service[["utility","utility_id","territory_overlap",
-        "territory_utilities","ba"]]],axis=1)
+    data = pd.concat([data,service[["utility","utility_id","utility_method",
+        "territory_overlap","territory_utilities","ba"]]],axis=1)
     data["year"] = year
     data["agricultural"] = data["naics"].map(agricultural)
     data["utility_id"] = pd.to_numeric(data["utility_id"],errors="coerce").astype("Int64")

@@ -93,6 +93,9 @@ Data
 
   - `utility`, `utility_id`, `ba`: EIA names, ids and codes
 
+  - `utility_method`: `point` (service territory polygon), `county`
+    (EIA-861 county listing), or `none`
+
   - `territory_overlap`, `territory_utilities`: decision 11b
 
   - `basis`: `registry`, `synthetic`, or `override`

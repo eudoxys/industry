@@ -41,9 +41,13 @@ Caveats
     2024-09-30) is read from the URLs in `URLS`, tried in order. Territory
     changes after that date are not reflected.
 
-  - **The HIFLD layer could not be downloaded when this module was
-    written** (its hosts were not reachable); the field names `ID` and
-    `NAME` are matched without regard to case.
+  - **No endpoint in `URLS` served the national layer when this module was
+    written** (one returned HTTP 400, one a 59-polygon regional copy, one
+    was unreachable). When no endpoint serves at least `MIN_FEATURES`
+    polygons, a warning is logged and every facility is assigned from the
+    EIA-861 county listing (`utility_method="county"`, area shares zero, so
+    the tie rule decides). The field names `ID` and `NAME` are matched
+    without regard to case.
 
   - Facility coordinates may mark an address or a stack rather than the
     service point; facilities near a boundary may be assigned to a
@@ -141,7 +145,14 @@ class Territory: # pylint: disable=too-many-instance-attributes
           - `RuntimeError`: a source cannot be downloaded
         """
         self.year = year
-        self.polygons = self.territories(refresh) if polygons is None else polygons
+        if polygons is None:
+            try:
+                polygons = self.territories(refresh)
+            except RuntimeError as err:
+                _logger.warning(f"service territory polygons not available ({err}); "
+                    "utilities are assigned from EIA-861 county listings only")
+                polygons = pd.DataFrame(columns=["utility_id","name","geometry"])
+        self.polygons = polygons
         self.counties = self.county_shapes(refresh) if counties is None else counties
         self.listed = eia_counties(year) if listed is None else listed
         self.sales = eia_sales(year) if sales is None else sales

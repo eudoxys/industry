@@ -209,6 +209,7 @@ Key: `(facility_id, year)`.
 | `minimum_hour` | int | 0–23, local standard time, hour-beginning |
 | `utility` | str | EIA utility name (decision 11) |
 | `utility_id` | int | EIA utility ID |
+| `utility_method` | str | `point` (territory polygon), `county` (EIA-861 county listing), or `none`; proposed with the first implementation |
 | `territory_overlap` | bool | true if more than one service territory covers the facility (decision 11b) |
 | `territory_utilities` | str | `|`-delimited EIA names of the overlapping utilities, or the chosen utility alone (decision 11b) |
 | `ba` | str | EIA BA code (decision 12) |
@@ -291,6 +292,11 @@ rows per year, under 5 MB compressed.
 2. **Water and agriculture anchor.** Which source should supply county
    electricity for water and sewage (2213) and crop and animal production
    (111, 112), which the NREL industrial inventory does not cover?
+3. **Territory polygons.** No reachable endpoint served the national HIFLD
+   layer to CI (services1 HTTP 400, services6 a 59-polygon regional copy,
+   NASA mirror unreachable). Which copy should be used (e.g., a file the
+   maintainer provides, or an archived download)? Until then utilities come
+   from EIA-861 county listings (`utility_method="county"`).
 
 Resolved in draft 2: threshold metric (decision 6), nameplate (6b), data
 centers (15), EIA readers (16), utility assignment (11), hourly shapes
