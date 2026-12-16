@@ -1,11 +1,13 @@
-# eudoxys/industry — package design (draft 6)
+# eudoxys/industry — package design (draft 8)
 
 Status: draft for review, 2026-12-15; maintainer answers to draft 1 open
 questions recorded 2026-12-16 (decisions 6, 6b, 11, 12, 15–18); draft 2
 review recorded 2026-12-16 (decisions 6b, 11b, 18, 19, 20); FRS size
 filter recorded 2026-12-16 (decision 21); agriculture, mining and water
 shapes recorded 2026-12-16 (decisions 18, 22); NEMS review recorded
-2026-12-16 (decision 23)
+2026-12-16 (decision 23); first implementation 2026-12-16 proposes
+decisions 24–28 for review; territory source and ZIP code step
+proposed 2026-12-16 (decisions 11c, 29)
 
 ## Purpose
 
@@ -55,6 +57,7 @@ reversed decision in place and note the date.
 | 10 | The annual energy anchor is NREL county-by-NAICS electricity scaled to each year by EIA-861 state industrial retail sales; county totals of the catalog are forced to match the anchor for each county and 3-digit NAICS, and differences from EIA state totals are reported, not forced. |
 | 11 | Utility is the retail service territory polygon (HIFLD Electric Retail Service Territories) that contains the facility's latitude/longitude. Facilities without coordinates (synthetic rows, some FRS records) take the territory covering the largest share of the county's area among utilities that EIA-861 lists for that county. Where the facility hosts an EIA-860 plant, the plant's transmission/distribution system owner is compared with the polygon result and differences are reported, not forced. Edited 2026-12-16 (draft 1 used county lists and EIA-860 precedence); maintainer decision. |
 | 11b | Where the facility point (or, without coordinates, its county) falls in more than one retail service territory polygon, the utility with `Bundled` or `Delivery` service for that state in EIA-861 Sales to Ultimate Customers is chosen (ties: the one with the most industrial sales). `territory_overlap` is true and `territory_utilities` lists every overlapping utility as a `|`-delimited string of EIA utility names, sorted by EIA utility ID; otherwise `territory_overlap` is false and `territory_utilities` is the chosen utility alone. Maintainer decision 2026-12-16. |
+| 11c | *Proposed.* The HIFLD layer is read from the public NBAM copy of the final HIFLD Open release (services3.arcgis.com, item 597555ce8e4a4892a030784a7c657fdd; 2,931 territories, validated 2024-09-26), then the NASA NCCS mirror. HIFLD's own service was removed when HIFLD Open closed. An endpoint serving fewer than 2,000 territories (a regional copy) is skipped. |
 | 12 | BA is the balancing authority EIA-861 Sales to Ultimate Customers reports for the chosen utility in that state and year (the BA with the most retail sales when several are reported). Where the facility hosts an EIA-860 plant, the plant's BA is compared and differences are reported. Edited 2026-12-16 to follow decision 11. |
 | 13 | Facility identity is the FRS Registry ID where one exists; GHGRP and EIA-860 records are linked to FRS through the EPA crosswalks; synthetic facilities get IDs `SYN-<county FIPS>-<NAICS>-<n>`. |
 | 14 | A user can supply measured hourly load for a facility (`override=`); its statistics then replace the modeled ones and `basis` becomes `override`. |
@@ -67,6 +70,12 @@ reversed decision in place and note the date.
 | 21 | FRS size filter: an FRS facility is kept when the largest size value found for it in any available source exceeds 1 MW. Every available source counts (a reported nameplate or service capacity, EIA-860 or GHGRP data linked through the FRS Registry ID, or the modeled `peak_MW / 0.8` from its allocated energy), and the largest of them is compared with the threshold, consistent with decisions 6 and 6b. FRS program links (Title V, NPDES major, TRI) are not used as a filter. Maintainer decision 2026-12-16. |
 | 22 | Search for openly licensed agriculture, mining and water shapes (2026-12-16). EPRI's own documentation of how it built its shapes was not inspected: EPRI's terms of use bar using generative-AI tools to analyze or process content derived from EPRI research, data or deliverables without EPRI's prior written approval. Searched instead: no openly licensed US hourly or seasonal shape for irrigation pumping or mining was found (open European datasets such as ELMAS and the German DemandRegio sector profiles exist, but are not US); for water and sewage, only monthly data were found (decision 18c). LBNL Shape Maker (2026) generates hypothetical shapes from user parameters, not measured data, and SIELS (ORNL, 2026) covers seven energy-intensive manufacturing subsectors from California meter data; neither is used for these sectors. Agriculture and mining stay flat. Maintainer decision 2026-12-16. |
 | 23 | EIA NEMS (github.com/EIAgov/NEMS, AEO2025 snapshot of 2026-06-26) adds no usable load-shape data. Its Electricity Market Module has three national industrial shapes (`INDPMXXX` primary, `INDSHXXX` shift, `INDMSXXX` miscellaneous, plus `INDH2XXX` electrolyzers in `input/emm/emm_db/SYSLOAD_RDB.xlsx`), each a typical day for 12 months × 3 day types × 24 hours. `source/ind.f` assigns food, paper, chemicals, steel, aluminum and refining to primary; metal-based durables to shift; and agriculture, mining, construction and all other industries together to miscellaneous. There is no agriculture, mining or water shape (water and sewage are not in the NEMS industrial sector), and the manufacturing shapes are coarser than NLR GDR 1832 (decision 18). The NEMS end-use shapes trace to EPRI's RELOAD/HELM data (EPRI-derived, decision 17), and the repository states only that its contents are governed by specific licenses. NEMS is not used as a shape source. Maintainer request 2026-12-16; EPRI's NESSIE confirmed by the maintainer as not usable. |
+| 24 | *Proposed with the first implementation, for maintainer review.* Allocation (method step 4) uses CBP establishment slots instead of MECS emissions-to-electricity weights: each county × NAICS group's energy is split over its CBP establishments in proportion to estimated employment; named facilities take the slots from the largest down, ranked by GHGRP emissions, then EIA-860 presence, then the number of FRS major-program interests (decision 25), then facility id; unused slots become synthetic facilities. This keeps every cell's energy conserved and needs no per-NAICS MECS ratios. |
+| 25 | *Proposed.* FRS program interests (`MAJOR` air or water permits, TRI reporting) are used only to rank FRS-only facilities for slots, never to filter them (consistent with decision 21). |
+| 26 | *Proposed.* Years from EIA-860 come from the first and last annual Form 860 plant files (2013 on) listing the plant, not from generator operating and retirement years. |
+| 27 | *Proposed.* The anchor (decision 10) is scaled to EIA-861 industrial retail sales only (parts A, B and D, adjustments included); EIA-923 onsite generation is not added yet. |
+| 28 | *Proposed.* NAICS scope is 11, 21, 2213, 31–33 and 493 (warehousing and storage); draft 6 also listed "42", which is wholesale trade, not refrigerated warehousing (49312), and is dropped. |
+| 29 | *Proposed.* Between the point and county steps of decision 11, a facility with a ZIP code (EIA-860, GHGRP or FRS) but no coordinates, or whose point is in no territory, takes as candidates the utilities listed for its ZIP code in OpenEI's "U.S. Electric Utility Companies and Rates: Look-up by Zip Code" for the year (submissions 449–10259, 2018–2025, CC BY 4.0). OpenEI publishes no service territory polygons; the maintainer asked to check OpenEI for service areas (2026-12-16). The decision 11b tie rule and overlap fields apply. `utility_method` records the step used. |
 
 ## Conventions shared with `eudoxys/loads` (style only, not a dependency; decision 19)
 
@@ -83,18 +92,24 @@ reversed decision in place and note the date.
 
 ```
 industry/
+  catalog.py        Catalog: the facility-year catalog, Catalog(year,*,states,nameplates,override,utilities,...)
+  facilities.py     Facilities: deduplicated facility universe, Facilities(*,states,refresh)
+  ghgrp.py          GHGRP: EPA GHGRP facilities with reporting years, GHGRP(*,refresh)
+  frs.py            FRS: EPA FRS in-scope facilities with program links, FRS(*,states,refresh)
+  inventory.py      Inventory: NREL county x NAICS electricity scaled to EIA-861, Inventory(year,*,sales,refresh)
+  establishments.py Establishments: Census CBP county x NAICS x size class, Establishments(year,*,refresh)
+  territory.py      Territory: utility, overlap and BA for a point or county, Territory(year,*,refresh)
+  loadshape.py      QPC(year), LoadShape(naics,year,*,tzoffset,qpc), statistics(shape,average_MW,tzoffset)
+  cli.py            CLI main(): industry catalog -y YEAR [-S STATES]
+  _naics.py         NAICS scope, sectors, agricultural flag
+  _cache.py         cache folder and downloads
   # planned
-  catalog.py        Catalog: the facility-year catalog, Catalog(year,state=None,county=None,refresh=False)
-  facilities.py     Facilities: deduplicated facility universe, Facilities(refresh=False)
-  ghgrp.py          GHGRP: EPA GHGRP facility list by reporting year, GHGRP(refresh=False)
-  frs.py            FRS: EPA FRS facilities with NAICS and program links, FRS(state=None,refresh=False)
-  eia860.py         EIA860Industrial: EIA-860 plants with industrial sector codes, EIA860Industrial(year,refresh=False)
-  inventory.py      Inventory: NREL county x NAICS electricity, scaled by year, Inventory(year,refresh=False)
-  establishments.py Establishments: Census CBP county x NAICS x size-class counts, Establishments(year,refresh=False)
-  territory.py      Territory: utility and BA for a point or county, Territory(year,refresh=False)
-  loadshape.py      LoadShape: hourly shape by NAICS, LoadShape(naics,year,timezone)
-  cli.py            CLI main()
+  gdr1832.py        NLR GDR 1832 manufacturing schedules (decision 18a; host not reachable when written)
+  water.py          OpenEI 6461 monthly water shape (decision 18c; host not reachable when written)
 ```
+
+EIA-860 and EIA-861 are read with `eudoxys/eia` (decision 16); there is no
+`eia860.py`.
 
 ### Constructor and columns
 
@@ -133,18 +148,18 @@ returns one row per facility active in `year` with `nameplate_MW > 1` (decision 
 
 1. **Universe.** Load GHGRP (excluding NAICS 2211 and supplier-only
    reporters), EIA-860 plants with industrial sector codes, and FRS
-   facilities with NAICS in 11, 21, 2213, 31–33, 42 (warehousing with
-   refrigeration), 493. Drop NAICS 518210 (decision 15). Link through FRS Registry ID; merge duplicates; keep
+   facilities with NAICS in 11, 21, 2213, 31–33, 493 (decision 28). Drop
+   NAICS 2211 and 518210 (decision 15). Link through FRS Registry ID; merge duplicates; keep
    the most specific NAICS (6-digit, GHGRP first, then EIA-860, then FRS).
-2. **Years.** `year_start` is the earliest of the first GHGRP reporting
+2. **Years.** (Implemented per decision 26.) `year_start` is the earliest of the first GHGRP reporting
    year and the earliest operating year of a hosted EIA-860 generator;
    `year_end` is the last GHGRP reporting year before the latest published
    year, or the retirement year of the last hosted generator. Facilities
    with neither are open-ended (`year_start`, `year_end` NA).
-3. **Anchor energy.** For each `year`, scale NREL county × NAICS electricity
+3. **Anchor energy.** (Implemented per decision 27.) For each `year`, scale NREL county × NAICS electricity
    so each state's total matches EIA-861 industrial sales plus EIA-923
    industrial onsite generation consumed onsite.
-4. **Allocate to named facilities.** Within each county and 3-digit NAICS,
+4. **Allocate to named facilities.** (Implemented per decision 24.) Within each county and 3-digit NAICS,
    split anchor energy among named facilities in proportion to a size
    weight: GHGRP combustion emissions converted to electricity with the
    MECS electricity-to-fuel ratio for that NAICS; else CBP mean employees
@@ -197,6 +212,7 @@ Key: `(facility_id, year)`.
 | `minimum_hour` | int | 0–23, local standard time, hour-beginning |
 | `utility` | str | EIA utility name (decision 11) |
 | `utility_id` | int | EIA utility ID |
+| `utility_method` | str | `point` (territory polygon), `zip` (OpenEI ZIP code look-up), `county` (EIA-861 county listing), or `none` (decision 29) |
 | `territory_overlap` | bool | true if more than one service territory covers the facility (decision 11b) |
 | `territory_utilities` | str | `|`-delimited EIA names of the overlapping utilities, or the chosen utility alone (decision 11b) |
 | `ba` | str | EIA BA code (decision 12) |
@@ -266,12 +282,19 @@ rows per year, under 5 MB compressed.
   EIA-930 BA load in industrial-dominated BAs).
 - Peak and minimum timing comes from the NAICS shape, not the facility;
   facilities sharing a NAICS shape share peak and minimum hours.
+- The energy anchor has no cells for water and sewage (2213) or crop and
+  animal production (111, 112) yet, so those facilities get no energy and
+  are not in the catalog until an anchor is added.
 - MECS covers manufacturing (31–33) only; mining and agriculture
   electricity intensity comes from the NREL inventory alone.
 
 ## Open questions
 
-None at this time.
+1. **Decisions 11c, 24–29** are proposed with the first implementation and need
+   maintainer review.
+2. **Water and agriculture anchor.** Which source should supply county
+   electricity for water and sewage (2213) and crop and animal production
+   (111, 112), which the NREL industrial inventory does not cover?
 
 Resolved in draft 2: threshold metric (decision 6), nameplate (6b), data
 centers (15), EIA readers (16), utility assignment (11), hourly shapes
@@ -279,4 +302,5 @@ centers (15), EIA readers (16), utility assignment (11), hourly shapes
 overlap fields (11b), no `loads` dependency (19), coordinates (20).
 Resolved in draft 4: FRS size filter (21). Resolved in draft 5:
 agriculture, mining and water shapes (18, 22). Draft 6: NEMS reviewed,
-not used (23).
+not used (23). Draft 7: decisions 24–28 proposed with the first implementation. Draft 8:
+territory polygons found (11c) and ZIP code step proposed (29).

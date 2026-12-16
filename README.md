@@ -1,40 +1,31 @@
-<!--
-Template for a new Eudoxys package; delete this comment once filled in.
-Follow the eudoxys-package skill (github.com/eudoxys/claude), section 13.
+[![Validation](https://github.com/eudoxys/industry/actions/workflows/validate.yaml/badge.svg)](https://github.com/eudoxys/industry/actions/workflows/validate.yaml)
+[![Documentation](https://github.com/eudoxys/industry/actions/workflows/deploy-pages.yaml/badge.svg)](https://github.com/eudoxys/industry/actions/workflows/deploy-pages.yaml)
 
-1. Replace these placeholders in every file:
-     {{{PACKAGE}}}              package/repo/import name, e.g. loads
-     {{{PACKAGE_UPPER}}}        the same in upper case, for env vars, e.g. LOADS
-     {{{PACKAGE_DESCRIPTION}}}  one-line description
-     {{{YEAR}}}                 year, for COPYRIGHT.md and the citation in __init__.py
-   and rename the {{{PACKAGE}}}/ folder to the package name.
-2. Fill in the prose placeholders in README.md, CLAUDE.md, DESIGN.md (or
-   delete it if the design fits in the package docstring), and TODO.md.
-3. Enable GitHub Pages (source: GitHub Actions).
-4. Run `pytest`, `make docs`, and `python .github/check_manifest.py`.
--->
+Catalog of US industrial and agricultural electric loads
 
-[![Validation](https://github.com/eudoxys/{{{PACKAGE}}}/actions/workflows/validate.yaml/badge.svg)](https://github.com/eudoxys/{{{PACKAGE}}}/actions/workflows/validate.yaml)
-[![Documentation](https://github.com/eudoxys/{{{PACKAGE}}}/actions/workflows/deploy-pages.yaml/badge.svg)](https://github.com/eudoxys/{{{PACKAGE}}}/actions/workflows/deploy-pages.yaml)
-
-{{{PACKAGE_DESCRIPTION}}}
-
-One paragraph: what `{{{PACKAGE}}}` produces, from what inputs, and for whom.
+`industry` builds a catalog of US industrial and agricultural electric loads
+whose nameplate load exceeds 1 MW, for each year from 2018 on. Each row is a
+named facility (EPA FRS, EPA GHGRP, EIA-860) or a synthetic facility (Census
+County Business Patterns establishments), with its NAICS code, location,
+years of operation, modeled nameplate, average, peak and minimum load (with
+the day and hour of the peak and minimum), serving utility, and balancing
+authority. **Every load value is a model estimate, not a measurement.** The
+design, data sources, and decisions are in [DESIGN.md](DESIGN.md).
 
 # Documentation
 
-See https://www.eudoxys.com/{{{PACKAGE}}}
+See https://www.eudoxys.com/industry
 
 # Installation
 
 Install using Eudoxys Package Manager:
 
-    pip install --upgrade git+https://github.com/eudoxys/epm
-    epm install {{{PACKAGE}}}
+    pip install --upgrade eudoxys
+    epm install industry
 
 Install using `pip`:
 
-    pip install git+https://github.com/eudoxys/{{{PACKAGE}}}
+    pip install git+https://github.com/eudoxys/industry
 
 # Maintenance
 
@@ -45,25 +36,30 @@ Install using `pip`:
 ## Run tests
 
     pip install -e . pytest
-    pytest
+    pytest                 # offline tests (seconds)
+    pytest -m network      # downloads the sources (~600 MB on the first run)
 
-Note any credentials or downloads the tests need and link to
-[`{{{PACKAGE}}}/_test/README.md`]({{{PACKAGE}}}/_test/README.md).
+See [`industry/_test/README.md`](industry/_test/README.md).
 
-## Cache build
+## Cache
 
-(If the package caches data) how to rebuild, back up, and restore the cache,
-and how long a full rebuild takes.
+Downloads and derived tables are cached under `{cache_dir}/industry/1/`, where
+`cache_dir` is `INDUSTRY_CACHEDIR` if set, else the user cache folder (e.g.,
+`~/.cache/eudoxys`). EIA data are cached by `eudoxys/eia` (`EIA_CACHE_DIR`).
+Delete the folder or pass `refresh=True` (`--refresh`) to download again. A
+first national build downloads the FRS national file (360 MB), the GHGRP
+summary (30 MB), the EIA-860 annual files 2013 on, the CBP county file (100
+MB), the NREL inventory, the HIFLD territories (NBAM copy), the OpenEI ZIP
+code utility look-up, and the Census county boundaries.
 
 # Examples
 
 ## Command line
 
-    {{{PACKAGE}}} print ...
+    industry catalog -y 2022 -S DE -o catalog_DE_2022.csv
 
 ## Python
 
-    from {{{PACKAGE}}} import Class
-    print(Class(...))
-
-with its real output.
+    from industry import Catalog
+    catalog = Catalog(2022,states="DE")
+    print(catalog[["name","naics","nameplate_MW","peak_MW","peak_doy","peak_hour","utility","ba"]])

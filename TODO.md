@@ -8,19 +8,27 @@
 
 - [x] Agriculture, mining and water shapes decided (see `DESIGN.md` draft 5, decisions 18, 22)
 
-- [ ] Agree `DESIGN.md` draft 5 (no open questions)
+- [x] NEMS reviewed, not used (see `DESIGN.md` draft 6, decision 23)
+
+- [ ] Agree proposed decisions 24–28 (`DESIGN.md` draft 7)
+
+- [ ] Energy anchor for water and sewage and for crop and animal production (`DESIGN.md` open question 2)
 
 # Data accessors
 
-- [ ] `GHGRP`, `FRS`, `EIA860Industrial` facility sources
-- [ ] `Facilities` deduplicated universe
-- [ ] `Inventory` NREL county x NAICS electricity scaled by EIA-861
-- [ ] `Establishments` Census CBP counts
-- [ ] `eia.Form860`, `eia.Form861*` annual readers (eudoxys/eia PR #54)
-- [ ] `Territory` utility from HIFLD retail service territory polygons, BA from EIA-861
-- [ ] `LoadShape` NAICS hourly shapes from NLR GDR 1832, Census QPC, and OpenEI 6461 (water) (EPRI excluded, decision 17; no `loads` dependency, decision 19)
+- [x] `GHGRP`, `FRS` facility sources (see `industry.ghgrp`, `industry.frs`)
+- [x] `eia.Form860`, `eia.Form861*` annual readers (eudoxys/eia PR #54; merge, then unpin `requirements.txt`)
+- [x] `Facilities` deduplicated universe (see `industry.facilities`)
+- [x] `Inventory` NREL county x NAICS electricity scaled by EIA-861 (see `industry.inventory`; layout checked by CI only)
+- [x] `Establishments` Census CBP counts (see `industry.establishments`)
+- [x] `Territory` utility from HIFLD polygons, BA from EIA-861 (see `industry.territory`; layer checked by CI only)
+- [x] `LoadShape` QPC manufacturing schedules, flat elsewhere (see `industry.loadshape`)
+- [ ] NLR GDR 1832 manufacturing schedules (decision 18a; host blocked in the development session)
+- [ ] OpenEI 6461 monthly water shape (decision 18c; host blocked in the development session)
 
 # Catalog
 
-- [ ] `Catalog(year)` for 2018 on, all US
-- [ ] Package scaffolding: replace template placeholders, CLI, tests, docs
+- [x] `Catalog(year)` for 2018 on (see `industry.catalog`)
+- [x] Package scaffolding, CLI, tests, docs
+- [ ] Validation against EIA-930 BA load in industrial-dominated BAs (`industry/_validate/`)
+- [ ] First national build and release

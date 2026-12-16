@@ -1,6 +1,12 @@
-# third-party packages (unpinned unless a pin is needed), e.g.
-# numpy
-# pandas
+numpy
+openpyxl
+pandas
+platformdirs
+pyshp
+requests
+shapely
 
-# sibling Eudoxys packages, e.g.
-# cache @ git+https://github.com/eudoxys/cache
+cache @ git+https://github.com/eudoxys/cache
+fips @ git+https://github.com/eudoxys/fips
+# TODO: return to eudoxys/eia main once eudoxys/eia#54 (Form860, Form861*) is merged (pinned to its head commit)
+eia @ git+https://github.com/eudoxys/eia@05a04a8d7747effe9278a88b45f5f65eab123fa4

@@ -1,0 +1,145 @@
+"""Catalog of US industrial and agricultural electric loads
+
+Syntax
+------
+
+    industry catalog -y YEAR [-S STATE[,STATE...]] [--no-utilities]
+             [-o OUTPUT] [--refresh] [-d] [-w] [-h] [--version]
+
+Positional arguments
+--------------------
+
+  - `catalog`: build the catalog of loads with nameplate above 1 MW for a year
+
+Optional arguments
+------------------
+
+  - `-y|--year YEAR`: catalog year (2018 or later)
+
+  - `-S|--states STATES`: comma separated state codes (default all states)
+
+  - `--no-utilities`: skip utility and balancing authority assignment
+
+  - `-o|--output OUTPUT`: write CSV to this file (default standard output)
+
+  - `--refresh`: download the source data again
+
+  - `-d|--debug`: enable debug logging and traceback on exceptions
+
+  - `-h|--help`: show this help message and exit
+
+  - `--version`: show the package version and exit
+
+  - `-w|--warning`: enable warning messages from python
+
+Description
+-----------
+
+`industry` builds a catalog of US industrial and agricultural electric loads
+whose nameplate load exceeds 1 MW, for each year from 2018 on, from public
+data: EPA FRS and GHGRP facilities, EIA-860 industrial plants, the NREL
+county industrial energy inventory scaled to EIA-861 industrial sales,
+Census County Business Patterns establishments, Census plant capacity
+utilization schedules, and HIFLD retail service territories.
+
+**Every load value is a model estimate, not a measurement.** No public US
+dataset reports metered hourly load for individual facilities.
+
+Given a year, `industry.catalog.Catalog` returns a data frame that is
+expected to satisfy:
+
+  1. **Shape.** One row per facility active in the year, with the columns
+     of `industry.catalog.COLUMNS`; `(facility_id, year)` is unique.
+
+  2. **Threshold.** Every `nameplate_MW` exceeds 1.
+
+  3. **Invariants.** `minimum_MW <= average_MW <= peak_MW <= nameplate_MW`
+     when `nameplate_source` is `modeled`; `peak_doy` and `minimum_doy` are
+     1 to 366 and `peak_hour` and `minimum_hour` are 0 to 23 (local
+     standard time, hour-beginning); `agricultural` is true exactly when the
+     NAICS code starts with `11`.
+
+  4. **Energy.** In each county and NAICS group that has CBP
+     establishments, the energy of the catalog rows plus the rows below the
+     threshold equals the inventory energy of the cell.
+
+  5. **Repeatability.** The same inputs give the same rows.
+
+What is not promised
+--------------------
+
+  - Measured loads: values are modeled unless `override` data are given.
+
+  - Water and sewage (NAICS 2213) and crop and animal production (111,
+    112): the energy inventory has no cells for them yet, so they are not
+    in the catalog.
+
+  - Manufacturing shapes use the Census QPC schedule; the NLR GDR 1832
+    schedules (DESIGN.md decision 18a) and the OpenEI 6461 water shape
+    (18c) are not read yet.
+
+  - Data centers (NAICS 518210) are excluded (decision 15).
+
+Data
+----
+
+  - `facility_id`: FRS Registry ID, `GHGRP-<id>`, `EIA860-<plant>`, or
+    `SYN-<fips>-<naics>-<n>` for synthetic facilities
+
+  - `nameplate_MW`, `average_MW`, `peak_MW`, `minimum_MW`: MW
+
+  - `peak_doy`, `peak_hour`, `minimum_doy`, `minimum_hour`: local standard
+    time, hour-beginning
+
+  - `utility`, `utility_id`, `ba`: EIA names, ids and codes
+
+  - `utility_method`: `point` (service territory polygon), `zip` (OpenEI
+    ZIP code look-up), `county` (EIA-861 county listing), or `none`
+
+  - `territory_overlap`, `territory_utilities`: decision 11b
+
+  - `basis`: `registry`, `synthetic`, or `override`
+
+```mermaid
+flowchart LR
+    frs[(EPA FRS)] --> Facilities
+    ghgrp[(EPA GHGRP)] --> Facilities
+    e860[(EIA-860)] --> Facilities
+    nrel[(NREL inventory)] --> Inventory
+    e861[(EIA-861)] --> Inventory
+    cbp[(Census CBP)] --> Establishments
+    qpc[(Census QPC)] --> LoadShape
+    hifld[(HIFLD territories)] --> Territory
+    e861 --> Territory
+    Facilities --> Catalog
+    Inventory --> Catalog
+    Establishments --> Catalog
+    LoadShape --> Catalog
+    Territory --> Catalog
+```
+
+Citation
+--------
+
+To cite this dataset or package use the following:
+
+  - Chassin, David P., "Catalog of US industrial and agricultural electric
+    loads" (2026). URL: https://www.eudoxys.com/industry.
+"""
+
+try:
+    import importlib.metadata
+    __version__ = importlib.metadata.version("industry")
+except Exception: # pylint: disable=broad-exception-caught
+    __version__ = "dev"
+
+from industry._cache import cache_dir, set_cache_dir
+from industry.ghgrp import GHGRP
+from industry.frs import FRS
+from industry.inventory import Inventory
+from industry.establishments import Establishments
+from industry.loadshape import LoadShape, QPC
+from industry.territory import Territory
+from industry.facilities import Facilities
+from industry.catalog import Catalog
+from industry.cli import main

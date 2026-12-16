@@ -5,10 +5,10 @@ on:
   push:
     branches: [ main ]
     paths: &paths
-      - "{{{PACKAGE}}}/**"
-      - "!{{{PACKAGE}}}/_explore/**"
-      - "!{{{PACKAGE}}}/_review/**"
-      - "!{{{PACKAGE}}}/_validate/**"
+      - "industry/**"
+      - "!industry/_explore/**"
+      - "!industry/_review/**"
+      - "!industry/_validate/**"
       - "!**/*.md"
       - "requirements.txt"
       - "pyproject.toml"
@@ -27,12 +27,13 @@ jobs:
   validate:
     # skip in the template repository itself, which has placeholders instead of code
     if: ${{ !github.event.repository.is_template }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30 # hard stop on a hung download
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60 # hard stop on a hung download (first network run downloads ~600 MB)
 
     env:
       # keep downloaded data outside site-packages so actions/cache can reuse it
-      "{{{PACKAGE_UPPER}}}_CACHEDIR": ${{ github.workspace }}/.cache-data
+      "INDUSTRY_CACHEDIR": ${{ github.workspace }}/.cache-data
+      "EIA_CACHE_DIR": ${{ github.workspace }}/.cache-data/eia
 
     steps:
     - uses: actions/checkout@v4
@@ -48,8 +49,8 @@ jobs:
       uses: actions/cache@v4
       with:
         path: .cache-data
-        key: "{{{PACKAGE}}}-data-v1-${{ hashFiles('{{{PACKAGE}}}/_test/**','requirements.txt') }}"
-        restore-keys: "{{{PACKAGE}}}-data-v1-"
+        key: "industry-data-v1-${{ hashFiles('industry/_test/**','requirements.txt') }}"
+        restore-keys: "industry-data-v1-"
 
     - name: Install packages
       run: |
@@ -58,7 +59,7 @@ jobs:
 
     - name: Analyse code
       run: |
-        cd {{{PACKAGE}}}
+        cd industry
         pylint --fail-under 0 *.py
 
     - name: Run tests
@@ -68,3 +69,7 @@ jobs:
         # write any credentials the code expects from secrets here, e.g.
         # mkdir -p $HOME/.service && echo "$SERVICE_CREDENTIALS" > $HOME/.service/credentials.json
         pytest --durations=10
+
+    - name: Run network tests
+      run: |
+        pytest -m network --durations=10 -v

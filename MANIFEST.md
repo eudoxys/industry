@@ -1,6 +1,6 @@
 # MANIFEST
 
-Map of the `eudoxys/{{{PACKAGE}}}` repository. Every tracked file is covered by
+Map of the `eudoxys/industry` repository. Every tracked file is covered by
 one row or glob below; check with `python .github/check_manifest.py`.
 Update this file in the same PR that adds, moves, or deletes a file.
 
@@ -8,39 +8,49 @@ Update this file in the same PR that adds, moves, or deletes a file.
 
 1. `CLAUDE.md` — conventions and working rules
 2. `DESIGN.md` — agreed design, decisions, planned modules
-3. `{{{PACKAGE}}}/__init__.py` — package docs and public API
-4. `{{{PACKAGE}}}/<core>.py` — the core model
+3. `industry/__init__.py` — package docs and public API
+4. `industry/catalog.py` — the catalog build
 
 ## Task index
 
-- Add a data source/class: copy `{{{PACKAGE}}}/<similar>.py`; export in `{{{PACKAGE}}}/__init__.py`; test in `{{{PACKAGE}}}/_test/test_<name>.py`; add rows here
-- Change an output column: module docstring example, `{{{PACKAGE}}}/__init__.py` Data section, `README.md`, `DESIGN.md` columns table
-- Add a CLI option: `{{{PACKAGE}}}/cli.py`, `{{{PACKAGE}}}/__init__.py` Syntax section
-- Regenerate curated data: script named in the data table below; update that folder's `README.md`
-- Release: `pyproject.toml` version; see the eudoxys-package skill checklist
+- Add a data source: copy `industry/ghgrp.py` (a `build()` parser plus cached download); export in `industry/__init__.py`; offline test in `industry/_test/test_sources.py`; layout test in `industry/_test/test_network.py`; add rows here
+- Change an output column: `industry/catalog.py` (`COLUMNS`, docstring), `industry/__init__.py` Data section, `README.md`, `DESIGN.md` Outputs
+- Change the NAICS scope: `industry/_naics.py`, `DESIGN.md` decision 28
+- Change a load shape: `industry/loadshape.py`, `industry/_test/test_loadshape.py`
+- Change utility or BA assignment: `industry/territory.py`, `industry/_test/test_territory.py`
+- Add a CLI option: `industry/cli.py`, `industry/__init__.py` Syntax section
+- Release: `pyproject.toml` version (and unpin `eia` in `requirements.txt`); see the eudoxys-package skill checklist
 
 ## Package
 
 | Path | Purpose | Notes |
 |---|---|---|
-| `{{{PACKAGE}}}/__init__.py` | package docs, re-exports | pdoc landing page |
-| `{{{PACKAGE}}}/cli.py` | CLI `main()` | entry point `{{{PACKAGE}}}`; tested by `_test/test_cli.py` |
-
-Add a row for each new module, naming the test that covers it.
+| `industry/__init__.py` | package docs, re-exports | pdoc landing page |
+| `industry/catalog.py` | `Catalog`: allocation, shapes, nameplate filter, utility/BA | tested by `_test/test_catalog.py` |
+| `industry/facilities.py` | `Facilities`: FRS + GHGRP + EIA-860 merge | tested by `_test/test_catalog.py` |
+| `industry/ghgrp.py` | `GHGRP`: EPA GHGRP facilities and reporting years | tested by `_test/test_sources.py` |
+| `industry/frs.py` | `FRS`: EPA FRS in-scope facilities | tested by `_test/test_sources.py`; national file 360 MB |
+| `industry/inventory.py` | `Inventory`: NREL county electricity scaled to EIA-861 | tested by `_test/test_sources.py` |
+| `industry/establishments.py` | `Establishments`: Census CBP size classes | tested by `_test/test_sources.py` |
+| `industry/loadshape.py` | `QPC`, `LoadShape`, `statistics()` | tested by `_test/test_loadshape.py` |
+| `industry/territory.py` | `Territory`: HIFLD polygons, EIA-861 tie rule and BA | tested by `_test/test_territory.py` |
+| `industry/cli.py` | CLI `main()` | entry point `industry`; tested by `_test/test_cli.py` |
+| `industry/_naics.py` | NAICS scope and sectors | tested by `_test/test_sources.py` |
+| `industry/_cache.py` | cache folder, downloads | |
+| `industry/.gitignore` | generated-output ignores | |
 
 ## Tests and validation
 
 | Path | Purpose | Notes |
 |---|---|---|
-| `{{{PACKAGE}}}/_test/README.md` | how to run tests | |
-| `{{{PACKAGE}}}/_test/conftest.py` | cache location from env | |
-| `{{{PACKAGE}}}/_test/test_*.py` | tests | fast unless marked `network` |
-| `{{{PACKAGE}}}/_validate/README.md` | validation question, inputs, procedure, results | slow; run by hand |
+| `industry/_test/README.md` | how to run tests | |
+| `industry/_test/conftest.py` | temporary cache for offline tests | |
+| `industry/_test/test_*.py` | tests | offline unless marked `network`; `test_network.py` is Delaware 2022 |
+| `industry/_validate/README.md` | planned validation | none run yet |
 
 ## Data
 
-None yet. When the package checks in data, add a table here with each file or
-glob, whether it is curated or generated (and by which script), and its size.
+None checked in. All sources are downloaded and cached (see `README.md`).
 
 ## Repository
 
@@ -48,21 +58,21 @@ glob, whether it is curated or generated (and by which script), and its size.
 |---|---|---|
 | `README.md` | user overview | |
 | `CLAUDE.md` | assistant guidance | |
-| `DESIGN.md` | package design | |
+| `DESIGN.md` | package design | draft 7 |
 | `MANIFEST.md` | this file | |
 | `CONTRIBUTING.md` | contributor guide | approved-issue rule |
 | `TODO.md` | roadmap | |
-| `pyproject.toml` | packaging | version here |
-| `requirements.txt` | dependencies | |
-| `Makefile` | `make docs` | |
+| `RELEASE.md` | release checklist | |
+| `pyproject.toml` | packaging, pytest and pylint settings | version here |
+| `requirements.txt` | dependencies | `eia` pinned to the eudoxys/eia#54 head commit until it merges |
+| `Makefile` | `make docs`, `make test` | |
 | `LICENSE` | MIT | |
 | `COPYRIGHT.md` | copyright notice | |
 | `.gitignore` | | |
 | `.gitattributes` | | |
-| `{{{PACKAGE}}}/.gitignore` | generated-output ignores | |
-| `.github/workflows/*.yaml` | CI: tests, docs, approved-issue check | |
+| `.github/workflows/*.yaml` | CI: tests, docs, approved-issue check, issue assignment | |
 | `.github/check_manifest.py` | checks this file | |
 
 ## Don't read
 
-`docs/` (generated), `.venv/`, caches, `**/__marimo__/` session files, data files over ~1 MB.
+`docs/` (generated), `.venv/`, caches, `**/__marimo__/` session files.
