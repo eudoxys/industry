@@ -232,8 +232,10 @@ rows per year, under 5 MB compressed.
 - GHGRP covers facilities emitting ≥25,000 t CO2e; electricity-intensive,
   low-emission facilities (e.g., some fabs, electric arc furnaces with low
   combustion, water pumping) appear only through FRS or as synthetic rows.
-- FRS lists many inactive or tiny sites and has no size data; restricting
-  to major-source program links is an assumption to review.
+- FRS lists many inactive or tiny sites and has no size data of its own;
+  for an FRS-only facility the largest available value (decision 21) is
+  usually the modeled `peak_MW / 0.8`, so the filter depends on how county
+  energy is allocated (step 4).
 - NREL county inventory base year is earlier than 2018; scaling to EIA
   state sales by year keeps totals current but not county mix.
 - CBP suppresses employment in small cells; size-class counts are kept.
