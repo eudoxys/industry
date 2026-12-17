@@ -7,6 +7,8 @@ import pytest
 
 from industry.facilities import merge, COLUMNS as FACILITY_COLUMNS
 from industry import catalog as catalog_module
+from industry import _progress as progress_module
+from industry import _cache as cache_module
 from industry.catalog import Catalog, COLUMNS, major_interests
 from industry.loadshape import hours
 from industry._test.test_loadshape import qpc_table
@@ -172,3 +174,38 @@ def test_progress(caplog):
             catalog_module._progress("loop",count,2000) # pylint: disable=protected-access
         catalog_module._progress("short",5,10) # pylint: disable=protected-access
     assert caplog.text.count("loop:") == 9 and "short" not in caplog.text
+
+def test_catalog_progress_callback(caplog):
+    """`progress` receives the stage messages at any logging level and is removed afterwards"""
+    messages = []
+    with caplog.at_level(logging.WARNING):
+        data = catalog(progress=messages.append)
+    assert messages[0] == "building the 2022 catalog for DE"
+    assert messages[-1].startswith(f"catalog has {len(data)} facilities")
+    assert not caplog.text
+    catalog()
+    assert messages[-1].startswith(f"catalog has {len(data)} facilities") and len(messages) > 3
+    assert not progress_module._callbacks # pylint: disable=protected-access
+
+def test_catalog_progress_stop():
+    """An exception raised by `progress` stops the build and removes the callback"""
+    def stop(message):
+        raise KeyboardInterrupt(message)
+    with pytest.raises(KeyboardInterrupt,match="building"):
+        catalog(progress=stop)
+    assert not progress_module._callbacks # pylint: disable=protected-access
+
+def test_download_progress(monkeypatch):
+    """Downloads report through the installed callback"""
+    class Response: # pylint: disable=too-few-public-methods,missing-class-docstring
+        status_code = 200
+        content = b"x"*2000000
+        def __enter__(self):
+            return self
+        def __exit__(self,*exc):
+            return False
+    monkeypatch.setattr(cache_module.requests,"get",lambda *a,**k: Response())
+    messages = []
+    with progress_module.callback(messages.append):
+        assert cache_module.download("https://example.com/x") == Response.content
+    assert messages == ["downloading https://example.com/x","downloaded 2.0 MB in 0 s"]

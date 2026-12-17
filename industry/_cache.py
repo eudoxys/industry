@@ -16,6 +16,7 @@ import pandas as pd
 import platformdirs
 import requests
 from cache import Cache
+from industry._progress import report
 
 _logger = logging.getLogger(__file__)
 
@@ -106,14 +107,14 @@ def download(url:str,
     """
     delay = 1.0
     start = time.time()
-    _logger.info(f"downloading {url}")
+    report(_logger,f"downloading {url}")
     for attempt in range(retries+1):
         try:
             with requests.get(url,params=params,timeout=timeout,stream=stream_to is not None,
                     headers={"User-Agent":USER_AGENT}) as req:
                 if req.status_code == 200:
                     if stream_to is None:
-                        _logger.info(f"downloaded {len(req.content)/1e6:.1f} MB "
+                        report(_logger,f"downloaded {len(req.content)/1e6:.1f} MB "
                             f"in {time.time()-start:.0f} s")
                         return req.content
                     tmp = stream_to + ".part"
@@ -121,7 +122,7 @@ def download(url:str,
                         for chunk in req.iter_content(1<<20):
                             fh.write(chunk)
                     os.replace(tmp,stream_to)
-                    _logger.info(f"downloaded {os.path.getsize(stream_to)/1e6:.1f} MB "
+                    report(_logger,f"downloaded {os.path.getsize(stream_to)/1e6:.1f} MB "
                         f"in {time.time()-start:.0f} s")
                     return None
                 if req.status_code not in (429,500,502,503,504) or attempt == retries:

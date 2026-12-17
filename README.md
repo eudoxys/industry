@@ -67,3 +67,10 @@ counts, elapsed time) on standard error.
     from industry import Catalog
     catalog = Catalog(2022,states="DE")
     print(catalog[["name","naics","nameplate_MW","peak_MW","peak_doy","peak_hour","utility","ba"]])
+
+Pass `progress` to receive the same progress messages as `industry -v`,
+e.g., to update a marimo spinner:
+
+    import marimo as mo
+    with mo.status.spinner(title="Building catalog") as spinner:
+        catalog = Catalog(2022,states="DE",progress=lambda x: spinner.update(subtitle=x))

@@ -92,7 +92,7 @@ reversed decision in place and note the date.
 
 ```
 industry/
-  catalog.py        Catalog: the facility-year catalog, Catalog(year,*,states,nameplates,override,utilities,...)
+  catalog.py        Catalog: the facility-year catalog, Catalog(year,*,states,nameplates,override,utilities,...,progress)
   facilities.py     Facilities: deduplicated facility universe, Facilities(*,states,refresh)
   ghgrp.py          GHGRP: EPA GHGRP facilities with reporting years, GHGRP(*,refresh)
   frs.py            FRS: EPA FRS in-scope facilities with program links, FRS(*,states,refresh)
@@ -103,6 +103,7 @@ industry/
   cli.py            CLI main(): industry catalog -y YEAR [-S STATES] [-v]
   _naics.py         NAICS scope, sectors, agricultural flag
   _cache.py         cache folder and downloads
+  _progress.py      progress reports: INFO logs (industry -v) and the Catalog progress callback
   # planned
   gdr1832.py        NLR GDR 1832 manufacturing schedules (decision 18a; host not reachable when written)
   water.py          OpenEI 6461 monthly water shape (decision 18c; host not reachable when written)
