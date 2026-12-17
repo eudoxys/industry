@@ -15,11 +15,21 @@ Example
     print(Catalog(2022,states="DE")[columns].head())
 
 Progress messages go to the `industry` logs at `INFO` and to the optional
-`progress` callback, e.g., in a marimo notebook:
+`progress` callback, e.g., a spinner in a marimo notebook:
 
     import marimo as mo
     with mo.status.spinner(title="Building catalog") as spinner:
         catalog = Catalog(2022,states="DE",progress=lambda x: spinner.update(subtitle=x))
+
+or a progress bar, using the fraction of the build completed:
+
+    with mo.status.progress_bar(total=100,title="Building catalog") as bar:
+        done = [0]
+        def progress(message,fraction=None):
+            step = 0 if fraction is None else round(100*fraction)-done[0]
+            done[0] += step
+            bar.update(increment=step,subtitle=message)
+        catalog = Catalog(2022,states="DE",progress=progress)
 
 Method
 ------
@@ -180,8 +190,13 @@ class Catalog(pd.DataFrame):
 
           - `progress`: function called with each progress message (stages,
             downloads, row counts, elapsed time) while the catalog is built,
-            whatever the logging level, e.g., to update a notebook spinner;
-            an exception it raises stops the build
+            whatever the logging level, e.g., to update a notebook spinner
+            or progress bar. A function that accepts two positional
+            arguments is called as `progress(message,fraction)`, where
+            `fraction` is the approximate fraction of the build completed
+            (0 to 1, never decreasing) or `None` when the message does not
+            change it (e.g., a download); any other function is called as
+            `progress(message)`. An exception it raises stops the build
 
         Raises
         ------
@@ -196,23 +211,24 @@ class Catalog(pd.DataFrame):
                 states = [states]
             start = time.time()
             report(_logger,f"building the {year} catalog for "
-                f"{'all states' if states is None else ','.join(states)}")
+                f"{'all states' if states is None else ','.join(states)}",0.0)
             if facilities is None:
-                with _Stage("reading facilities (FRS, GHGRP, EIA-860)"):
+                with _Stage("reading facilities (FRS, GHGRP, EIA-860)","facilities"):
                     facilities = Facilities(states=states,refresh=refresh)
                 report(_logger,f"{len(facilities)} facilities")
             if inventory is None:
-                with _Stage(f"reading the {year} county industrial inventory (NREL, EIA-861)"):
+                with _Stage(f"reading the {year} industrial inventory (NREL, EIA-861)",
+                        "inventory"):
                     inventory = Inventory(year,refresh=refresh)
             if establishments is None:
-                with _Stage(f"reading {year} establishments (Census CBP)"):
+                with _Stage(f"reading {year} establishments (Census CBP)","establishments"):
                     establishments = Establishments(year,refresh=refresh)
             if qpc is None:
-                with _Stage(f"reading {year} plant capacity utilization (Census QPC)"):
+                with _Stage(f"reading {year} plant capacity utilization (Census QPC)","qpc"):
                     qpc = QPC(year,refresh=refresh)
             if utilities and territory is None:
                 from industry.territory import Territory # pylint: disable=import-outside-toplevel
-                with _Stage(f"reading {year} service territories (HIFLD, EIA-861)"):
+                with _Stage(f"reading {year} service territories (HIFLD, EIA-861)","territory"):
                     territory = Territory(year,refresh=refresh)
             rows,checks = build(year,facilities,inventory,establishments,qpc,
                 states=states,nameplates=nameplates or {},override=override or {},
@@ -220,27 +236,43 @@ class Catalog(pd.DataFrame):
             super().__init__(rows)
             self.checks = checks
             report(_logger,f"catalog has {len(rows)} facilities above {THRESHOLD_MW} MW "
-                f"({len(checks)} checks) in {time.time()-start:.0f} s")
+                f"({len(checks)} checks) in {time.time()-start:.0f} s",1.0)
+
+PROGRESS = {
+    "facilities": (0.00,0.30),
+    "inventory": (0.30,0.35),
+    "establishments": (0.35,0.40),
+    "qpc": (0.40,0.45),
+    "territory": (0.45,0.65),
+    "matching": (0.65,0.70),
+    "shapes": (0.70,0.85),
+    "utilities": (0.85,1.00),
+    }
+"""@private Approximate span of each build stage in the fraction reported to
+`progress` (stages whose inputs are given are skipped)"""
 
 class _Stage:
-    """@private Log the start and elapsed time of a catalog stage at `INFO`"""
+    """@private Report the start and elapsed time of a catalog stage"""
     # pylint: disable=too-few-public-methods
-    def __init__(self,text:str):
+    def __init__(self,text:str,stage:str):
         self.text = text
+        self.span = PROGRESS[stage]
         self.start = 0.0
     def __enter__(self):
         self.start = time.time()
-        report(_logger,f"{self.text}...")
+        report(_logger,f"{self.text}...",self.span[0])
         return self
     def __exit__(self,*exc):
         if exc[0] is None:
-            report(_logger,f"{self.text} done in {time.time()-self.start:.0f} s")
+            report(_logger,f"{self.text} done in {time.time()-self.start:.0f} s",self.span[1])
         return False
 
-def _progress(text:str,count:int,total:int):
-    """@private Log loop progress at `INFO` every 10% of a loop of 1000 or more rows"""
+def _progress(text:str,count:int,total:int,stage:str):
+    """@private Report loop progress every 10% of a loop of 1000 or more rows"""
     if total >= 1000 and count % max(1,total//10) == 0 and 0 < count < total:
-        report(_logger,f"{text}: {count}/{total} ({100*count//total}%)")
+        start,stop = PROGRESS[stage]
+        report(_logger,f"{text}: {count}/{total} ({100*count//total}%)",
+            start+(stop-start)*count/total)
 
 def major_interests(interests:str) -> int:
     """Number of FRS program interests that indicate a large facility: any
@@ -299,7 +331,8 @@ def build(year:int,facilities:pd.DataFrame,inventory:pd.DataFrame,establishments
     named = active(facilities,year).reset_index().copy()
     if states is not None:
         named = named[named["state"].isin(states)]
-    report(_logger,f"matching {len(named)} facilities active in {year} to establishments")
+    report(_logger,f"matching {len(named)} facilities active in {year} to establishments",
+        PROGRESS["matching"][0])
     if territory is not None:
         blank = (named["fips"] == "") & named["latitude"].notna()
         named.loc[blank,"fips"] = [territory.county_of(a,b) for a,b in
@@ -338,14 +371,16 @@ def build(year:int,facilities:pd.DataFrame,inventory:pd.DataFrame,establishments
     data = data[(data["energy_MWh"] > 0) | data["facility_id"].isin(list(override))]
     data["county"] = data["fips"].map(county_name).fillna(data["county"])
     report(_logger,f"{len(merged)} registry and {len(synthetic)} synthetic candidates; "
-        f"{len(data)} with energy")
+        f"{len(data)} with energy",
+        PROGRESS["matching"][1])
 
     # shapes and statistics (shapes are shared by NAICS code and time zone)
     shapes = {}
     records = []
-    report(_logger,f"computing load shapes and statistics for {len(data)} facilities")
+    report(_logger,f"computing load shapes and statistics for {len(data)} facilities",
+        PROGRESS["shapes"][0])
     for count,row in enumerate(data.itertuples(index=False)):
-        _progress("load shapes",count,len(data))
+        _progress("load shapes",count,len(data),"shapes")
         offset = float(tz.get(row.fips,-6.0))
         if row.facility_id in override:
             measured = override[row.facility_id]
@@ -371,19 +406,21 @@ def build(year:int,facilities:pd.DataFrame,inventory:pd.DataFrame,establishments
         "nameplate_MW","nameplate_source"])
     data = pd.concat([data.drop(columns=["basis"]),stats],axis=1)
     data = data[data["nameplate_MW"] > THRESHOLD_MW]
-    report(_logger,f"{len(shapes)} load shapes; {len(data)} facilities above {THRESHOLD_MW} MW")
+    report(_logger,f"{len(shapes)} load shapes; {len(data)} facilities above {THRESHOLD_MW} MW",
+        PROGRESS["shapes"][1])
 
     # utility and BA
     checks = []
     service = []
     if territory is not None:
-        report(_logger,f"assigning utilities and balancing authorities to {len(data)} facilities")
+        report(_logger,f"assigning utilities and balancing authorities to {len(data)} facilities",
+            PROGRESS["utilities"][0])
     for count,row in enumerate(data.itertuples(index=False)):
         if territory is None:
             service.append({"utility_id":pd.NA,"utility":"","territory_overlap":False,
                 "territory_utilities":"","ba":"","utility_method":"none"})
             continue
-        _progress("utility assignment",count,len(data))
+        _progress("utility assignment",count,len(data),"utilities")
         try:
             found = territory.assign(row.state,row.fips,row.latitude,row.longitude,
                 row.zip if isinstance(row.zip,str) else "")

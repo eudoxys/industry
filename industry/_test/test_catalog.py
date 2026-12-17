@@ -171,8 +171,8 @@ def test_progress(caplog):
     """Loops of 1000 or more rows report every 10%"""
     with caplog.at_level(logging.INFO,logger=catalog_module._logger.name):
         for count in range(2000):
-            catalog_module._progress("loop",count,2000) # pylint: disable=protected-access
-        catalog_module._progress("short",5,10) # pylint: disable=protected-access
+            catalog_module._progress("loop",count,2000,"shapes") # pylint: disable=protected-access
+        catalog_module._progress("short",5,10,"shapes") # pylint: disable=protected-access
     assert caplog.text.count("loop:") == 9 and "short" not in caplog.text
 
 def test_catalog_progress_callback(caplog):
@@ -209,3 +209,31 @@ def test_download_progress(monkeypatch):
     with progress_module.callback(messages.append):
         assert cache_module.download("https://example.com/x") == Response.content
     assert messages == ["downloading https://example.com/x","downloaded 2.0 MB in 0 s"]
+
+def test_catalog_progress_fraction():
+    """A two-argument `progress` receives the fraction completed, never decreasing"""
+    calls = []
+    data = catalog(progress=lambda message,fraction: calls.append((message,fraction)))
+    fractions = [x for _,x in calls if x is not None]
+    assert calls[0] == ("building the 2022 catalog for DE",0.0)
+    assert calls[-1][0].startswith(f"catalog has {len(data)} facilities") and calls[-1][1] == 1.0
+    assert fractions == sorted(fractions) and all(0 <= x <= 1 for x in fractions)
+
+@pytest.mark.parametrize("func,expected",[
+    (lambda message: None,False),
+    (lambda message,fraction=None: None,True),
+    (lambda *args: None,True),
+    (print,True),
+    (list().append,False),
+    ])
+def test_accepts_fraction(func,expected):
+    """Callbacks get the fraction only when they accept a second positional argument"""
+    assert progress_module.accepts_fraction(func) is expected
+
+def test_progress_loop_fraction():
+    """Loop reports carry the fraction within the stage span"""
+    calls = []
+    with progress_module.callback(lambda message,fraction: calls.append(fraction)):
+        catalog_module._progress("loop",500,1000,"shapes") # pylint: disable=protected-access
+    start,stop = catalog_module.PROGRESS["shapes"]
+    assert calls == [pytest.approx((start+stop)/2)]
