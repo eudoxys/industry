@@ -8,7 +8,8 @@ shapes recorded 2026-12-16 (decisions 18, 22); NEMS review recorded
 2026-12-16 (decision 23); first implementation 2026-12-16 proposes
 decisions 24–28 for review; territory source and ZIP code step
 proposed 2026-12-16 (decisions 11c, 29); crop and animal production
-allocation recorded 2026-12-17 (decision 30)
+allocation recorded 2026-12-17 (decision 30); aggregates of loads at or
+below 1 MW added 2026-12-17 (decision 6c)
 
 ## Purpose
 
@@ -50,7 +51,8 @@ reversed decision in place and note the date.
 | 3 | Delivered as the `eudoxys/industry` package (this repo), with a cached national catalog. Agreed with maintainer 2026-12-15. |
 | 4 | Coverage is all US states and DC in the first build, not WECC only. Agreed with maintainer 2026-12-15. |
 | 5 | A row is one facility in one calendar year. Facility-level columns (`naics`, `name`, location, `year_start`, `year_end`, `agricultural`) repeat across a facility's years. |
-| 6 | The 1 MW threshold applies to `nameplate_MW` (decision 6b): a facility-year is kept when `nameplate_MW > 1`. Edited 2026-12-16 (draft 1 proposed modeled `peak_MW`); maintainer decision. |
+| 6 | The 1 MW threshold applies to `nameplate_MW` (decision 6b): a facility-year is kept when `nameplate_MW > 1`. Edited 2026-12-16 (draft 1 proposed modeled `peak_MW`); maintainer decision. Decision 6c adds aggregate rows for the facility-years the threshold drops. |
+| 6c | Facility-years with `nameplate_MW <= 1` are kept, by default, as one aggregate row per county FIPS and NAICS code: `facility_id` `AGG-<fips>-<naics>`, `name` `AGGREGATED <NAICS> LESS THAN 1MW`, `basis` and `nameplate_source` `aggregate`, located at the county centroid (`fips.Counties` `LAT`, `LON`; `location_source` `county_centroid`), with utility and BA assigned at that point (decisions 11, 12). `average_MW` is the sum of the member averages (energy conserved); `peak_MW` and `minimum_MW` and their times are the coincident peak and minimum of the summed hourly member loads (equal to the sums of the member values when the members share one shape, as modeled members of one county and NAICS code do); `nameplate_MW` is the sum of the member nameplates. `Catalog(aggregate=False)` and the CLI `--no-aggregate` leave them out. Maintainer request 2026-12-17. |
 | 6b | `nameplate_MW` is the largest nameplate (service capacity) value reported for the facility by any source; `nameplate_source` names that source. Every available source that reports a nameplate or service capacity for the facility counts, and the largest of the available values is used. When no source reports one, `nameplate_MW = peak_MW / 0.8` (peak load is 80% of nameplate) and `nameplate_source` is `modeled`. Maintainer decisions 2026-12-16 (largest available value confirmed in draft 2 review). |
 | 7 | Times of peak and minimum are reported in local standard time (no DST), hour-beginning, `hour` 0–23, `doy` 1–366. |
 | 8 | `agricultural` is true when the 6-digit NAICS code starts with `11` (crop and animal production, forestry, fishing, and support activities). |
@@ -77,7 +79,7 @@ reversed decision in place and note the date.
 | 27 | *Proposed.* The anchor (decision 10) is scaled to EIA-861 industrial retail sales only (parts A, B and D, adjustments included); EIA-923 onsite generation is not added yet. |
 | 28 | *Proposed.* NAICS scope is 11, 21, 2213, 31–33 and 493 (warehousing and storage); draft 6 also listed "42", which is wholesale trade, not refrigerated warehousing (49312), and is dropped. |
 | 29 | *Proposed.* Between the point and county steps of decision 11, a facility with a ZIP code (EIA-860, GHGRP or FRS) but no coordinates, or whose point is in no territory, takes as candidates the utilities listed for its ZIP code in OpenEI's "U.S. Electric Utility Companies and Rates: Look-up by Zip Code" for the year (submissions 449–10259, 2018–2025, CC BY 4.0). OpenEI publishes no service territory polygons; the maintainer asked to check OpenEI for service areas (2026-12-16). The decision 11b tie rule and overlap fields apply. `utility_method` records the step used. |
-| 30 | Crop and animal production (NAICS 111, 112) takes its county energy from the NREL inventory (data.nlr.gov submission 97), which has county cells for these codes (checked 2026-12-17: 32,352 rows in 3,077 counties, 69.6 TWh in the 2014 base year). Census CBP has no establishments for them, so the energy of each county × group is split equally among the named facilities (FRS, GHGRP, EIA-860) of that group active in the county; no synthetic farms are made, and CBP records for these groups, if any, are ignored. Energy of counties with no named farm and of farms at or below the threshold is reported in `Catalog.energy` (Outputs). Maintainer decision 2026-12-17 (USDA Census of Agriculture farm counts and one aggregate row per county were considered and not chosen). |
+| 30 | Crop and animal production (NAICS 111, 112) takes its county energy from the NREL inventory (data.nlr.gov submission 97), which has county cells for these codes (checked 2026-12-17: 32,352 rows in 3,077 counties, 69.6 TWh in the 2014 base year). Census CBP has no establishments for them, so the energy of each county × group is split equally among the named facilities (FRS, GHGRP, EIA-860) of that group active in the county; no synthetic farms are made, and CBP records for these groups, if any, are ignored. Energy of counties with no named farm and of farms at or below the threshold is reported in `Catalog.energy` (Outputs); since decision 6c (2026-12-17), farms at or below the threshold are also in the aggregate rows of their county and NAICS code. Maintainer decision 2026-12-17 (USDA Census of Agriculture farm counts and one aggregate row per county were considered and not chosen). |
 
 ## Conventions shared with `eudoxys/loads` (style only, not a dependency; decision 19)
 
@@ -176,7 +178,8 @@ returns one row per facility active in `year` with `nameplate_MW > 1` (decision 
    `minimum_hour` per decision 7.
 7. **Nameplate.** Take the largest nameplate value any source reports for
    the facility; otherwise `nameplate_MW = peak_MW / 0.8` (decision 6b).
-8. **Filter.** Keep rows with `nameplate_MW > 1` (decision 6).
+8. **Filter.** Keep rows with `nameplate_MW > 1` (decision 6); by default,
+   aggregate the others by county and NAICS code (decision 6c).
 9. **Utility and BA.** Locate each facility in the retail service territory
    polygons, then apply decisions 11 and 12.
 10. **Report.** Log county/NAICS cells where named facilities exceed the
@@ -192,20 +195,20 @@ Key: `(facility_id, year)`.
 
 | column | dtype | notes |
 |---|---|---|
-| `facility_id` | str | FRS Registry ID, or `SYN-…` (decision 13) |
+| `facility_id` | str | FRS Registry ID, `SYN-…` (decision 13), or `AGG-<fips>-<naics>` (decision 6c) |
 | `year` | int | calendar year |
 | `naics` | str | 6-digit NAICS 2017 |
-| `name` | str | facility name; NA for synthetic |
+| `name` | str | facility name; NA for synthetic; `AGGREGATED <NAICS> LESS THAN 1MW` for aggregates (decision 6c) |
 | `county` | str | county name |
 | `state` | str | USPS code |
 | `fips` | str | 5-digit county FIPS |
 | `latitude` | float | WGS 84 degrees; NA if not reported (decision 20) |
 | `longitude` | float | WGS 84 degrees; NA if not reported (decision 20) |
-| `location_source` | str | `eia860`, `ghgrp`, `frs`, or NA (decision 20) |
+| `location_source` | str | `eia860`, `ghgrp`, `frs`, `county_centroid` (aggregates, decision 6c), or NA (decision 20) |
 | `year_start` | Int64 | first year of evidence of operation; may be before 2018 |
 | `year_end` | Int64 | last year of operation; NA if operating |
 | `nameplate_MW` | float | largest reported value, else `peak_MW / 0.8` (decision 6b) |
-| `nameplate_source` | str | source of `nameplate_MW`, or `modeled` |
+| `nameplate_source` | str | source of `nameplate_MW`, `modeled`, or `aggregate` (sum of member nameplates, decision 6c) |
 | `average_MW` | float | annual mean |
 | `peak_MW` | float | annual maximum hourly MW |
 | `peak_doy` | int | 1–366 |
@@ -220,7 +223,7 @@ Key: `(facility_id, year)`.
 | `territory_utilities` | str | `|`-delimited EIA names of the overlapping utilities, or the chosen utility alone (decision 11b) |
 | `ba` | str | EIA BA code (decision 12) |
 | `agricultural` | bool | decision 8 |
-| `basis` | str | `registry`, `synthetic`, `override` |
+| `basis` | str | `registry`, `synthetic`, `override`, `aggregate` (decision 6c) |
 | `shape_source` | str | `nlr_gdr1832`, `qpc`, `openei6461`, `flat`, or `override` (decision 18) |
 | `sources` | str | `+`-joined: `ghgrp`, `eia860`, `frs`, `nrel`, `cbp` |
 
@@ -244,8 +247,8 @@ NAICS group in scope (decisions 10, 30). Key: `(fips, group)`.
 | `group` | str | 3-digit NAICS group (index) |
 | `agricultural` | bool | group starts with `11` |
 | `inventory_MWh` | float | inventory energy of the cell for the year |
-| `catalog_MWh` | float | energy of catalog rows |
-| `below_MWh` | float | energy of facilities at or below the 1 MW threshold |
+| `catalog_MWh` | float | energy of the facilities above the 1 MW threshold |
+| `below_MWh` | float | energy of facilities at or below the 1 MW threshold; with aggregates (decision 6c), the energy of the aggregate rows |
 | `unallocated_MWh` | float | energy no facility took (e.g., crop and animal production in a county with no named farm) |
 
 `catalog_MWh + below_MWh + unallocated_MWh = inventory_MWh` in every row.

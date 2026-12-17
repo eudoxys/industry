@@ -7,7 +7,9 @@ file records only what is specific to this package.
 ## What this is
 
 A catalog of US industrial and agricultural electric loads whose nameplate
-exceeds 1 MW, one row per facility per year from 2018 on, built from public
+exceeds 1 MW, one row per facility per year from 2018 on (plus, by default,
+one aggregate row per county and NAICS code for the loads at or below 1 MW,
+decision 6c), built from public
 data (EPA FRS and GHGRP, EIA-860/861, NREL county industrial inventory,
 Census CBP and QPC, HIFLD service territories). Python 3.12, alpha. Every
 load value is modeled, never measured.

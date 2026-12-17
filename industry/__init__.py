@@ -4,12 +4,13 @@ Syntax
 ------
 
     industry catalog -y YEAR [-S STATE[,STATE...]] [--no-utilities]
-             [-o OUTPUT] [--refresh] [-d] [-v] [-w] [-h] [--version]
+             [--no-aggregate] [-o OUTPUT] [--refresh] [-d] [-v] [-w] [-h] [--version]
 
 Positional arguments
 --------------------
 
-  - `catalog`: build the catalog of loads with nameplate above 1 MW for a year
+  - `catalog`: build the catalog of loads with nameplate above 1 MW for a
+    year, with the loads at or below 1 MW aggregated by county and NAICS code
 
 Optional arguments
 ------------------
@@ -19,6 +20,9 @@ Optional arguments
   - `-S|--states STATES`: comma separated state codes (default all states)
 
   - `--no-utilities`: skip utility and balancing authority assignment
+
+  - `--no-aggregate`: leave out the aggregate rows of the loads at or below
+    1 MW (`AGGREGATED <NAICS> LESS THAN 1MW`, one per county and NAICS code)
 
   - `-o|--output OUTPUT`: write CSV to this file (default standard output)
 
@@ -51,10 +55,14 @@ dataset reports metered hourly load for individual facilities.
 Given a year, `industry.catalog.Catalog` returns a data frame that is
 expected to satisfy:
 
-  1. **Shape.** One row per facility active in the year, with the columns
-     of `industry.catalog.COLUMNS`; `(facility_id, year)` is unique.
+  1. **Shape.** One row per facility active in the year whose nameplate
+     exceeds 1 MW, plus (unless `aggregate=False`) one row per county and
+     NAICS code that aggregates the facilities at or below 1 MW
+     (`basis="aggregate"`, see `industry.catalog.aggregate_loads`), with the
+     columns of `industry.catalog.COLUMNS`; `(facility_id, year)` is unique.
 
-  2. **Threshold.** Every `nameplate_MW` exceeds 1.
+  2. **Threshold.** Every `nameplate_MW` of a row whose `basis` is not
+     `aggregate` exceeds 1.
 
   3. **Invariants.** `minimum_MW <= average_MW <= peak_MW <= nameplate_MW`
      when `nameplate_source` is `modeled`; `peak_doy` and `minimum_doy` are
@@ -66,7 +74,8 @@ expected to satisfy:
      the catalog rows, of the facilities at or below the threshold, and
      the energy no facility took add up to the inventory energy of the
      cell (`Catalog.energy`); the last is zero where the cell has CBP
-     establishments.
+     establishments. With aggregates (the default), the energy of the
+     facilities at or below the threshold is in the aggregate rows.
 
   5. **Repeatability.** The same inputs give the same rows.
 
@@ -80,8 +89,8 @@ What is not promised
 
   - Crop and animal production (111, 112) appears only as named
     facilities, which share their county's energy equally (decision 30);
-    `Catalog.energy` reports the energy of counties with no named farm and
-    of farms at or below the threshold.
+    `Catalog.energy` reports the energy of counties with no named farm;
+    farms at or below the threshold are in the aggregate rows.
 
   - Manufacturing shapes use the Census QPC schedule; the NLR GDR 1832
     schedules (DESIGN.md decision 18a) and the OpenEI 6461 water shape
@@ -89,11 +98,20 @@ What is not promised
 
   - Data centers (NAICS 518210) are excluded (decision 15).
 
+  - Aggregate rows are located at the county centroid, not at their loads,
+    and take the utility and BA found there.
+
 Data
 ----
 
-  - `facility_id`: FRS Registry ID, `GHGRP-<id>`, `EIA860-<plant>`, or
-    `SYN-<fips>-<naics>-<n>` for synthetic facilities
+  - `facility_id`: FRS Registry ID, `GHGRP-<id>`, `EIA860-<plant>`,
+    `SYN-<fips>-<naics>-<n>` for synthetic facilities, or
+    `AGG-<fips>-<naics>` for aggregates of the loads at or below 1 MW
+
+  - `name`: facility name; `AGGREGATED <naics> LESS THAN 1MW` for aggregates
+
+  - `location_source`: `eia860`, `ghgrp`, `frs`, `county_centroid`
+    (aggregates), or empty
 
   - `nameplate_MW`, `average_MW`, `peak_MW`, `minimum_MW`: MW
 
@@ -107,7 +125,10 @@ Data
 
   - `territory_overlap`, `territory_utilities`: decision 11b
 
-  - `basis`: `registry`, `synthetic`, or `override`
+  - `basis`: `registry`, `synthetic`, `override`, or `aggregate`
+
+  - `nameplate_source`: the reporting source, `modeled`, or `aggregate`
+    (sum of the member nameplates)
 
 ```mermaid
 flowchart LR

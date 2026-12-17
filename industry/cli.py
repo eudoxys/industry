@@ -39,6 +39,8 @@ def main(argv:list[str]|None=None) -> int:
     parser.add_argument("-S","--states",help="comma separated state codes (default all)")
     parser.add_argument("--no-utilities",dest="utilities",action="store_false",
         help="skip utility and balancing authority assignment")
+    parser.add_argument("--no-aggregate",dest="aggregate",action="store_false",
+        help="leave out the aggregate rows of loads at or below 1 MW by county and NAICS code")
     parser.add_argument("-o","--output",help="output CSV file (default standard output)")
     parser.add_argument("--refresh",action="store_true",help="download the source data again")
     parser.add_argument("--version",action="version",
@@ -65,7 +67,8 @@ def main(argv:list[str]|None=None) -> int:
             raise ValueError("catalog requires -y|--year")
         from industry.catalog import Catalog # pylint: disable=import-outside-toplevel
         states = [x.strip().upper() for x in args.states.split(",")] if args.states else None
-        data = Catalog(args.year,states=states,utilities=args.utilities,refresh=args.refresh)
+        data = Catalog(args.year,states=states,utilities=args.utilities,
+            aggregate=args.aggregate,refresh=args.refresh)
         data.to_csv(sys.stdout if args.output is None else args.output,index=False)
         _logger.info(f"wrote {len(data)} rows to {args.output or 'standard output'}")
         return 0

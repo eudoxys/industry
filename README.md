@@ -10,7 +10,9 @@ named facility (EPA FRS, EPA GHGRP, EIA-860) or a synthetic facility (Census
 County Business Patterns establishments), with its NAICS code, location,
 years of operation, modeled nameplate, average, peak and minimum load (with
 the day and hour of the peak and minimum), serving utility, and balancing
-authority. **Every load value is a model estimate, not a measurement.** The
+authority. Loads at or below 1 MW are included by default as one aggregate
+row per county and NAICS code (`AGGREGATED <NAICS> LESS THAN 1MW`, at the
+county centroid; `--no-aggregate` leaves them out). **Every load value is a model estimate, not a measurement.** The
 design, data sources, and decisions are in [DESIGN.md](DESIGN.md).
 
 # Documentation

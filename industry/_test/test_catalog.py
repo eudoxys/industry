@@ -72,13 +72,13 @@ def test_catalog_contract():
     data = catalog()
     assert list(data.columns) == COLUMNS
     assert not data.duplicated(["facility_id","year"]).any()
-    assert (data["nameplate_MW"] > 1).all()
+    assert (data.loc[data["basis"] != "aggregate","nameplate_MW"] > 1).all()
     assert (data["minimum_MW"] <= data["average_MW"]+1e-9).all()
     assert (data["average_MW"] <= data["peak_MW"]+1e-9).all()
     assert (data["peak_MW"] <= data["nameplate_MW"]+1e-9).all()
     assert data["peak_hour"].between(0,23).all() and data["peak_doy"].between(1,365).all()
     assert (data["agricultural"] == data["naics"].str.startswith("11")).all()
-    assert set(data["basis"]) <= {"registry","synthetic","override"}
+    assert set(data["basis"]) <= {"registry","synthetic","override","aggregate"}
 
 def test_catalog_allocation():
     """The largest slot goes to the GHGRP facility; closed facilities are excluded;
@@ -102,8 +102,56 @@ def test_catalog_synthetic():
     assert (synthetic["name"] == "").all() and synthetic["latitude"].isna().all()
 
 def test_catalog_threshold():
-    """Small cells drop below the nameplate threshold"""
-    assert len(catalog(cell_MWh=1.0)) == 0
+    """Small cells drop below the nameplate threshold when not aggregated"""
+    assert len(catalog(cell_MWh=1.0,aggregate=False)) == 0
+    assert (catalog(aggregate=False)["nameplate_MW"] > 1).all()
+
+def test_catalog_aggregate():
+    """Loads at or below 1 MW become one row per county and NAICS code at the
+    county centroid; energy is conserved, the peak is coincident, nameplates add"""
+    data = catalog(cell_MWh=1.0)
+    assert len(data) > 0 and (data["basis"] == "aggregate").all()
+    assert not data.duplicated(["fips","naics"]).any()
+    assert data["facility_id"].str.fullmatch(r"AGG-\d{5}-\d+").all()
+    assert (data["name"] == "AGGREGATED "+data["naics"]+" LESS THAN 1MW").all()
+    assert (data["location_source"] == "county_centroid").all()
+    assert data["latitude"].between(38,40).all() and data["longitude"].between(-76,-75).all()
+    assert (data["nameplate_source"] == "aggregate").all()
+    assert (data["minimum_MW"] <= data["average_MW"]+1e-12).all()
+    assert (data["average_MW"] <= data["peak_MW"]+1e-12).all()
+    assert (data["peak_MW"] <= data["nameplate_MW"]+1e-12).all()
+    assert data["year_start"].isna().all() and data["year_end"].isna().all()
+    assert data["average_MW"].sum()*8760 == pytest.approx(1.0+0.5)
+    assert data.energy["below_MWh"].sum() == pytest.approx(data["average_MW"].sum()*8760)
+    mixed = catalog()
+    assert (mixed.loc[mixed["basis"] != "aggregate","nameplate_MW"] > 1).all()
+    assert mixed["average_MW"].sum()*8760 == pytest.approx(8760*20*1.5)
+
+def test_aggregate_loads():
+    """Coincident peak and minimum of members with different hourly loads;
+    averages and nameplates add"""
+    index = hours(2022)
+    first = pd.Series(1.0,index=index)
+    first.iloc[100] = 3.0
+    second = pd.Series(2.0,index=index)
+    second.iloc[200] = 5.0
+    second.iloc[300] = 0.5
+    small = pd.DataFrame({"facility_id":["A","B","C"],"fips":["10001","10001","10003"],
+        "naics":["331110","331110","331110"],"state":["DE"]*3,"county":["Kent"]*3,
+        "average_MW":[first.mean(),second.mean(),0.5],"nameplate_MW":[0.9,0.8,0.7],
+        "shape_source":["override","override","flat"],"sources":["frs+ghgrp","frs","nrel+cbp"]})
+    data = catalog_module.aggregate_loads(small,{0:first,1:second,2:pd.Series(1.0,index=index)}
+        ).set_index("facility_id")
+    row = data.loc["AGG-10001-331110"]
+    assert row["average_MW"] == pytest.approx(first.mean()+second.mean())
+    assert row["peak_MW"] == pytest.approx(6.0) # coincident, not 3+5
+    assert row["minimum_MW"] == pytest.approx(1.5)
+    assert row["nameplate_MW"] == pytest.approx(1.7)
+    assert row["sources"] == "frs+ghgrp" and row["shape_source"] == "override"
+    assert row["peak_doy"] == 9 and row["peak_hour"] == (200-5) % 24
+    assert data.loc["AGG-10003-331110","sources"] == "nrel+cbp"
+    with pytest.raises(ValueError):
+        catalog_module.aggregate_loads(small,{0:first,1:second.iloc[:10],2:first})
 
 def test_catalog_nameplates_and_override():
     """Reported nameplates above the modeled value win; measured load overrides"""
@@ -169,6 +217,10 @@ def test_catalog_agriculture_named_only():
     data = Catalog(2022,states="DE",facilities=merge(pd.concat([frs(),farms]),ghgrp(),eia860()),
         inventory=inventory,establishments=establishments,qpc=qpc_table(120),territory=territory())
     farm_rows = data[data["naics"].str[:3].isin(["111","112"])]
+    small = farm_rows[farm_rows["basis"] == "aggregate"].set_index("facility_id")
+    assert list(small.index) == ["AGG-10003-112210"], "small farm not aggregated"
+    assert np.isclose(small.loc["AGG-10003-112210","average_MW"],0.5)
+    farm_rows = farm_rows[farm_rows["basis"] != "aggregate"]
     assert set(farm_rows["facility_id"]) == {"120001","120002"}, "only named farms above 1 MW"
     assert np.allclose(farm_rows["average_MW"],2.0), "county energy not split equally"
     assert farm_rows["agricultural"].all() and (farm_rows["basis"] == "registry").all()
@@ -203,7 +255,7 @@ def test_catalog_progress(caplog):
     text = caplog.text
     assert "building the 2022 catalog for DE" in text
     assert "computing load shapes" in text and "assigning utilities" in text
-    assert f"catalog has {len(data)} facilities" in text
+    assert f"catalog has {len(data)} rows" in text
 
 def test_progress(caplog):
     """Loops of 1000 or more rows report every 10%"""
@@ -219,10 +271,10 @@ def test_catalog_progress_callback(caplog):
     with caplog.at_level(logging.WARNING):
         data = catalog(progress=messages.append)
     assert messages[0] == "building the 2022 catalog for DE"
-    assert messages[-1].startswith(f"catalog has {len(data)} facilities")
+    assert messages[-1].startswith(f"catalog has {len(data)} rows")
     assert not caplog.text
     catalog()
-    assert messages[-1].startswith(f"catalog has {len(data)} facilities") and len(messages) > 3
+    assert messages[-1].startswith(f"catalog has {len(data)} rows") and len(messages) > 3
     assert not progress_module._callbacks # pylint: disable=protected-access
 
 def test_catalog_progress_stop():
@@ -254,7 +306,7 @@ def test_catalog_progress_fraction():
     data = catalog(progress=lambda message,fraction: calls.append((message,fraction)))
     fractions = [x for _,x in calls if x is not None]
     assert calls[0] == ("building the 2022 catalog for DE",0.0)
-    assert calls[-1][0].startswith(f"catalog has {len(data)} facilities") and calls[-1][1] == 1.0
+    assert calls[-1][0].startswith(f"catalog has {len(data)} rows") and calls[-1][1] == 1.0
     assert fractions == sorted(fractions) and all(0 <= x <= 1 for x in fractions)
 
 @pytest.mark.parametrize("func,expected",[
