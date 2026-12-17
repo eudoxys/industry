@@ -18,6 +18,7 @@ Update this file in the same PR that adds, moves, or deletes a file.
 - Change the NAICS scope: `industry/_naics.py`, `DESIGN.md` decision 28
 - Change a load shape: `industry/loadshape.py`, `industry/_test/test_loadshape.py`
 - Change utility or BA assignment: `industry/territory.py`, `industry/_test/test_territory.py`
+- Review catalog output: `industry/_review/catalog.py` (`marimo run`), `industry/_review/README.md`
 - Add a CLI option: `industry/cli.py`, `industry/__init__.py` Syntax section
 - Release: `pyproject.toml` version (and unpin `eia` in `requirements.txt`); see the eudoxys-package skill checklist
 
@@ -39,7 +40,7 @@ Update this file in the same PR that adds, moves, or deletes a file.
 | `industry/_cache.py` | cache folder, downloads | |
 | `industry/.gitignore` | generated-output ignores | |
 
-## Tests and validation
+## Tests, validation, and review
 
 | Path | Purpose | Notes |
 |---|---|---|
@@ -47,6 +48,8 @@ Update this file in the same PR that adds, moves, or deletes a file.
 | `industry/_test/conftest.py` | temporary cache for offline tests | |
 | `industry/_test/test_*.py` | tests | offline unless marked `network`; `test_network.py` is Delaware 2022 |
 | `industry/_validate/README.md` | planned validation | none run yet |
+| `industry/_review/README.md` | how to run the review notebooks | |
+| `industry/_review/catalog.py` | marimo notebook: catalog by state, county, and year | `marimo run`; not run by CI |
 
 ## Data
 
