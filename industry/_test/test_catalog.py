@@ -115,9 +115,32 @@ def test_catalog_service_and_checks():
     plant = data.set_index("facility_id").loc["110002"]
     assert plant["territory_overlap"] and plant["territory_utilities"] == "Big Utility|Coop"
     checks = data.checks
-    assert set(checks.columns) == {"facility_id","check","eia860","assigned"}
+    assert set(checks.columns) == {"facility_id","check","eia860","assigned","message"}
     assert data.checks[data.checks["facility_id"] == "110002"].empty or \
         set(data.checks.loc[data.checks["facility_id"] == "110002","check"]) <= {"utility","ba"}
+
+def test_catalog_assignment_error():
+    """A facility whose utility assignment fails is flagged; the catalog is still built"""
+    full = catalog()
+    terr = territory()
+    assign = terr.assign
+    def failing(state,fips="",latitude=None,longitude=None,zipcode=""):
+        if fips == "10003":
+            raise RuntimeError("TopologyException: side location conflict")
+        return assign(state,fips,latitude,longitude,zipcode)
+    terr.assign = failing
+    inventory,establishments = inputs()
+    data = Catalog(2022,states="DE",facilities=merge(frs(),ghgrp(),eia860()),inventory=inventory,
+        establishments=establishments,qpc=qpc_table(120),territory=terr)
+    assert len(data) == len(full)
+    bad = data[data["fips"] == "10003"]
+    assert len(bad) > 0 and (bad["utility_method"] == "none").all()
+    assert bad["utility_id"].isna().all() and (bad["ba"] == "").all()
+    good = data[data["fips"] != "10003"]
+    assert (good["utility_method"] != "none").all()
+    errors = data.checks[data.checks["check"] == "error"]
+    assert set(errors["facility_id"]) == set(bad["facility_id"])
+    assert errors["message"].str.contains("side location conflict").all()
 
 def test_catalog_year():
     """Years before 2018 are refused"""
