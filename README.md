@@ -1,5 +1,6 @@
 [![Validation](https://github.com/eudoxys/industry/actions/workflows/validate.yaml/badge.svg)](https://github.com/eudoxys/industry/actions/workflows/validate.yaml)
 [![Documentation](https://github.com/eudoxys/industry/actions/workflows/deploy-pages.yaml/badge.svg)](https://github.com/eudoxys/industry/actions/workflows/deploy-pages.yaml)
+[![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fwww.eudoxys.com%2Findustry%2Fcoverage%2Fbadge.json)](https://www.eudoxys.com/industry/coverage/)
 
 Catalog of US industrial and agricultural electric loads
 

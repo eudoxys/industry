@@ -47,6 +47,21 @@ markers = [
     "network: downloads external data (slow on an empty cache)",
     ]
 
+[tool.coverage.run]
+source_pkgs = ["industry"]
+omit = ["*/industry/_test/*"]
+branch = true
+relative_files = true
+
+[tool.coverage.paths]
+# CI installs non-editable: report site-packages files as the source tree
+source = ["industry/","*/site-packages/industry/"]
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+precision = 1
+
 [tool.pylint."messages control"]
 # house style: f-strings in log messages (as in eudoxys/loads and eudoxys/eia)
 disable = ["logging-fstring-interpolation"]
