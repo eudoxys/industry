@@ -100,7 +100,7 @@ industry/
   establishments.py Establishments: Census CBP county x NAICS x size class, Establishments(year,*,refresh)
   territory.py      Territory: utility, overlap and BA for a point or county, Territory(year,*,refresh)
   loadshape.py      QPC(year), LoadShape(naics,year,*,tzoffset,qpc), statistics(shape,average_MW,tzoffset)
-  cli.py            CLI main(): industry catalog -y YEAR [-S STATES]
+  cli.py            CLI main(): industry catalog -y YEAR [-S STATES] [-v]
   _naics.py         NAICS scope, sectors, agricultural flag
   _cache.py         cache folder and downloads
   # planned

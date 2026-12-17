@@ -68,6 +68,7 @@ What is not promised
     the same shape share them.
 """
 
+import time
 import logging
 import numpy as np
 import pandas as pd
@@ -177,22 +178,53 @@ class Catalog(pd.DataFrame):
             raise ValueError(f"{year=} is before 2018")
         if isinstance(states,str):
             states = [states]
+        start = time.time()
+        _logger.info(f"building the {year} catalog for "
+            f"{'all states' if states is None else ','.join(states)}")
         if facilities is None:
-            facilities = Facilities(states=states,refresh=refresh)
+            with _Stage("reading facilities (FRS, GHGRP, EIA-860)"):
+                facilities = Facilities(states=states,refresh=refresh)
+            _logger.info(f"{len(facilities)} facilities")
         if inventory is None:
-            inventory = Inventory(year,refresh=refresh)
+            with _Stage(f"reading the {year} county industrial inventory (NREL, EIA-861)"):
+                inventory = Inventory(year,refresh=refresh)
         if establishments is None:
-            establishments = Establishments(year,refresh=refresh)
+            with _Stage(f"reading {year} establishments (Census CBP)"):
+                establishments = Establishments(year,refresh=refresh)
         if qpc is None:
-            qpc = QPC(year,refresh=refresh)
+            with _Stage(f"reading {year} plant capacity utilization (Census QPC)"):
+                qpc = QPC(year,refresh=refresh)
         if utilities and territory is None:
             from industry.territory import Territory # pylint: disable=import-outside-toplevel
-            territory = Territory(year,refresh=refresh)
+            with _Stage(f"reading {year} service territories (HIFLD, EIA-861)"):
+                territory = Territory(year,refresh=refresh)
         rows,checks = build(year,facilities,inventory,establishments,qpc,
             states=states,nameplates=nameplates or {},override=override or {},
             territory=territory if utilities else None)
         super().__init__(rows)
         self.checks = checks
+        _logger.info(f"catalog has {len(rows)} facilities above {THRESHOLD_MW} MW "
+            f"({len(checks)} checks) in {time.time()-start:.0f} s")
+
+class _Stage:
+    """@private Log the start and elapsed time of a catalog stage at `INFO`"""
+    # pylint: disable=too-few-public-methods
+    def __init__(self,text:str):
+        self.text = text
+        self.start = 0.0
+    def __enter__(self):
+        self.start = time.time()
+        _logger.info(f"{self.text}...")
+        return self
+    def __exit__(self,*exc):
+        if exc[0] is None:
+            _logger.info(f"{self.text} done in {time.time()-self.start:.0f} s")
+        return False
+
+def _progress(text:str,count:int,total:int):
+    """@private Log loop progress at `INFO` every 10% of a loop of 1000 or more rows"""
+    if total >= 1000 and count % max(1,total//10) == 0 and 0 < count < total:
+        _logger.info(f"{text}: {count}/{total} ({100*count//total}%)")
 
 def major_interests(interests:str) -> int:
     """Number of FRS program interests that indicate a large facility: any
@@ -251,6 +283,7 @@ def build(year:int,facilities:pd.DataFrame,inventory:pd.DataFrame,establishments
     named = active(facilities,year).reset_index().copy()
     if states is not None:
         named = named[named["state"].isin(states)]
+    _logger.info(f"matching {len(named)} facilities active in {year} to establishments")
     if territory is not None:
         blank = (named["fips"] == "") & named["latitude"].notna()
         named.loc[blank,"fips"] = [territory.county_of(a,b) for a,b in
@@ -288,11 +321,15 @@ def build(year:int,facilities:pd.DataFrame,inventory:pd.DataFrame,establishments
     data = pd.concat([merged,synthetic],ignore_index=True)
     data = data[(data["energy_MWh"] > 0) | data["facility_id"].isin(list(override))]
     data["county"] = data["fips"].map(county_name).fillna(data["county"])
+    _logger.info(f"{len(merged)} registry and {len(synthetic)} synthetic candidates; "
+        f"{len(data)} with energy")
 
     # shapes and statistics (shapes are shared by NAICS code and time zone)
     shapes = {}
     records = []
-    for row in data.itertuples(index=False):
+    _logger.info(f"computing load shapes and statistics for {len(data)} facilities")
+    for count,row in enumerate(data.itertuples(index=False)):
+        _progress("load shapes",count,len(data))
         offset = float(tz.get(row.fips,-6.0))
         if row.facility_id in override:
             measured = override[row.facility_id]
@@ -318,15 +355,19 @@ def build(year:int,facilities:pd.DataFrame,inventory:pd.DataFrame,establishments
         "nameplate_MW","nameplate_source"])
     data = pd.concat([data.drop(columns=["basis"]),stats],axis=1)
     data = data[data["nameplate_MW"] > THRESHOLD_MW]
+    _logger.info(f"{len(shapes)} load shapes; {len(data)} facilities above {THRESHOLD_MW} MW")
 
     # utility and BA
     checks = []
     service = []
-    for row in data.itertuples(index=False):
+    if territory is not None:
+        _logger.info(f"assigning utilities and balancing authorities to {len(data)} facilities")
+    for count,row in enumerate(data.itertuples(index=False)):
         if territory is None:
             service.append({"utility_id":pd.NA,"utility":"","territory_overlap":False,
                 "territory_utilities":"","ba":"","utility_method":"none"})
             continue
+        _progress("utility assignment",count,len(data))
         try:
             found = territory.assign(row.state,row.fips,row.latitude,row.longitude,
                 row.zip if isinstance(row.zip,str) else "")

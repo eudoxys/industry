@@ -7,7 +7,8 @@ Examples
 
     industry catalog -y 2022 -S DE -o catalog_DE_2022.csv
 
-writes the 2022 catalog for Delaware to `catalog_DE_2022.csv`.
+writes the 2022 catalog for Delaware to `catalog_DE_2022.csv`. Add `-v` to
+report the progress of each stage on standard error.
 """
 
 import sys
@@ -44,11 +45,18 @@ def main(argv:list[str]|None=None) -> int:
         version=f"%(prog)s {sys.modules[__package__].__version__}")
     parser.add_argument("-d","--debug",action="store_true",
         help="enable debug logging and traceback on exceptions")
+    parser.add_argument("-v","--verbose",action="store_true",
+        help="report progress on standard error while processing commands")
     parser.add_argument("-w","--warning",action="store_true",
         help="enable warning messages from python")
     args = parser.parse_args(argv)
 
-    logging.basicConfig(level=logging.DEBUG if args.debug else logging.WARNING)
+    if args.debug:
+        logging.basicConfig(level=logging.DEBUG,force=True)
+    elif args.verbose:
+        logging.basicConfig(level=logging.INFO,format="[industry] %(message)s",force=True)
+    else:
+        logging.basicConfig(level=logging.WARNING,force=True)
     if not args.warning:
         warnings.simplefilter("ignore")
 
@@ -59,6 +67,7 @@ def main(argv:list[str]|None=None) -> int:
         states = [x.strip().upper() for x in args.states.split(",")] if args.states else None
         data = Catalog(args.year,states=states,utilities=args.utilities,refresh=args.refresh)
         data.to_csv(sys.stdout if args.output is None else args.output,index=False)
+        _logger.info(f"wrote {len(data)} rows to {args.output or 'standard output'}")
         return 0
     except Exception as err: # pylint: disable=broad-exception-caught
         if args.debug:

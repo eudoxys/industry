@@ -105,18 +105,24 @@ def download(url:str,
       - `RuntimeError`: the URL cannot be downloaded
     """
     delay = 1.0
+    start = time.time()
+    _logger.info(f"downloading {url}")
     for attempt in range(retries+1):
         try:
             with requests.get(url,params=params,timeout=timeout,stream=stream_to is not None,
                     headers={"User-Agent":USER_AGENT}) as req:
                 if req.status_code == 200:
                     if stream_to is None:
+                        _logger.info(f"downloaded {len(req.content)/1e6:.1f} MB "
+                            f"in {time.time()-start:.0f} s")
                         return req.content
                     tmp = stream_to + ".part"
                     with open(tmp,"wb") as fh:
                         for chunk in req.iter_content(1<<20):
                             fh.write(chunk)
                     os.replace(tmp,stream_to)
+                    _logger.info(f"downloaded {os.path.getsize(stream_to)/1e6:.1f} MB "
+                        f"in {time.time()-start:.0f} s")
                     return None
                 if req.status_code not in (429,500,502,503,504) or attempt == retries:
                     raise RuntimeError(f"'{url}' not available (HTTP error {req.status_code})")

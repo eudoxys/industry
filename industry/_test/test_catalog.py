@@ -1,10 +1,12 @@
 """Offline tests of the facility merge and catalog assembly on synthetic inputs"""
 
+import logging
 import numpy as np
 import pandas as pd
 import pytest
 
 from industry.facilities import merge, COLUMNS as FACILITY_COLUMNS
+from industry import catalog as catalog_module
 from industry.catalog import Catalog, COLUMNS, major_interests
 from industry.loadshape import hours
 from industry._test.test_loadshape import qpc_table
@@ -153,3 +155,20 @@ def test_catalog_year():
 def test_major_interests(interests,count):
     """Major program interests are counted for ranking"""
     assert major_interests(interests) == count
+
+def test_catalog_progress(caplog):
+    """The catalog reports its stages at INFO"""
+    with caplog.at_level(logging.INFO,logger=catalog_module._logger.name):
+        data = catalog()
+    text = caplog.text
+    assert "building the 2022 catalog for DE" in text
+    assert "computing load shapes" in text and "assigning utilities" in text
+    assert f"catalog has {len(data)} facilities" in text
+
+def test_progress(caplog):
+    """Loops of 1000 or more rows report every 10%"""
+    with caplog.at_level(logging.INFO,logger=catalog_module._logger.name):
+        for count in range(2000):
+            catalog_module._progress("loop",count,2000) # pylint: disable=protected-access
+        catalog_module._progress("short",5,10) # pylint: disable=protected-access
+    assert caplog.text.count("loop:") == 9 and "short" not in caplog.text
