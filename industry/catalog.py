@@ -50,10 +50,14 @@ Method
      permits, TRI reporting; `major_interests()`), then facility id. FRS
      programs only rank facilities; they never filter them (decision 21).
      Named facilities left without a slot get no energy and
-     drop out at step 6.
+     drop out at step 6. Crop and animal production (NAICS groups in
+     `NAMED_ONLY`) has no CBP establishments, so its county energy is
+     split equally among the named facilities of the group in the county
+     instead (decision 30).
 
   4. **Synthetic facilities** take the remaining slots, one per
-     establishment (`SYN-<fips>-<naics>-<n>`, `basis="synthetic"`).
+     establishment (`SYN-<fips>-<naics>-<n>`, `basis="synthetic"`). No
+     synthetic facilities are made for crop and animal production.
 
   5. **Shape and statistics.** Average load is annual energy over the hours
      in the year; peak, minimum and their local standard times come from
@@ -76,8 +80,12 @@ What is not promised
 --------------------
 
   - Facilities whose NAICS group has no inventory energy in their county
-    (e.g., water and sewage, crop and animal production) get no energy and
-    are not in the catalog yet.
+    (water and sewage) get no energy and are not in the catalog yet.
+
+  - Crop and animal production appears only as named facilities (EPA FRS,
+    GHGRP, EIA-860), which share their county's energy equally whatever
+    their size (decision 30). Energy of counties with no named farm, and of
+    farms at or below the threshold, is reported in `energy`, not in rows.
 
   - Synthetic facilities have no name or coordinates.
 
@@ -96,7 +104,7 @@ from industry.facilities import Facilities
 from industry.inventory import Inventory
 from industry.establishments import Establishments
 from industry.loadshape import LoadShape, QPC, statistics, hours
-from industry._naics import agricultural, clean
+from industry._naics import agricultural, clean, keep_naics
 from industry._progress import report, callback
 
 _logger = logging.getLogger(__file__)
@@ -106,6 +114,11 @@ UTILIZATION = 0.8
 
 THRESHOLD_MW = 1.0
 """Nameplate threshold (decision 6)"""
+
+NAMED_ONLY = ("111","112")
+"""NAICS groups whose county energy goes to named facilities only (crop and
+animal production; decision 30): CBP has no establishments for them, so no
+synthetic facilities are made"""
 
 COLUMNS = ["facility_id","year","naics","name","county","state","fips","latitude","longitude",
     "location_source","year_start","year_end","nameplate_MW","nameplate_source","average_MW",
@@ -144,9 +157,18 @@ class Catalog(pd.DataFrame):
         transmission/distribution owner or BA of a hosted plant, or `error`
         where the utility and BA could not be assigned (`message` gives the
         reason)
+
+      - `energy`: inventory energy by county (`fips`) and NAICS group
+        (`group`, 3 digits) in scope, with columns `agricultural` (group
+        starts with `11`), `inventory_MWh` (the cell's energy for the
+        year), `catalog_MWh` (energy of catalog rows), `below_MWh` (energy
+        of facilities at or below the 1 MW threshold), and
+        `unallocated_MWh` (energy no facility took, e.g., crop and animal
+        production in a county with no named farm);
+        `catalog_MWh + below_MWh + unallocated_MWh = inventory_MWh`
     """
 
-    _metadata = ["checks"]
+    _metadata = ["checks","energy"]
 
     @property
     def _constructor(self):
@@ -230,11 +252,12 @@ class Catalog(pd.DataFrame):
                 from industry.territory import Territory # pylint: disable=import-outside-toplevel
                 with _Stage(f"reading {year} service territories (HIFLD, EIA-861)","territory"):
                     territory = Territory(year,refresh=refresh)
-            rows,checks = build(year,facilities,inventory,establishments,qpc,
+            rows,checks,totals = build(year,facilities,inventory,establishments,qpc,
                 states=states,nameplates=nameplates or {},override=override or {},
                 territory=territory if utilities else None)
             super().__init__(rows)
             self.checks = checks
+            self.energy = totals
             report(_logger,f"catalog has {len(rows)} facilities above {THRESHOLD_MW} MW "
                 f"({len(checks)} checks) in {time.time()-start:.0f} s",1.0)
 
@@ -318,7 +341,8 @@ def slots(establishments:pd.DataFrame,inventory:pd.DataFrame,length:int) -> pd.D
         kind="stable").reset_index(drop=True)[["fips","group","naics","employees","energy_MWh"]]
 
 def build(year:int,facilities:pd.DataFrame,inventory:pd.DataFrame,establishments:pd.DataFrame,
-        qpc,*,states,nameplates:dict,override:dict,territory) -> tuple[pd.DataFrame,pd.DataFrame]:
+        qpc,*,states,nameplates:dict,override:dict,territory) \
+        -> tuple[pd.DataFrame,pd.DataFrame,pd.DataFrame]:
     """@private Build the catalog rows (see the module documentation)"""
     # pylint: disable=too-many-locals,too-many-statements,too-many-branches,too-many-arguments
     counties = Counties()
@@ -345,7 +369,8 @@ def build(year:int,facilities:pd.DataFrame,inventory:pd.DataFrame,establishments
     named = named.sort_values(order,ascending=[True,True,False,False,False,True],kind="stable")
     named["slot"] = named.groupby(["fips","group"]).cumcount()
 
-    cells = slots(establishments,inventory,length)
+    farms = establishments.index.get_level_values("naics").map(clean).str.startswith(NAMED_ONLY)
+    cells = slots(establishments[~farms],inventory,length)
     if states is not None:
         cells = cells[cells["fips"].map(state_of).isin(states)]
     cells["slot"] = cells.groupby(["fips","group"]).cumcount()
@@ -353,6 +378,14 @@ def build(year:int,facilities:pd.DataFrame,inventory:pd.DataFrame,establishments
         on=["fips","group","slot"],how="left")
     merged["energy_MWh"] = merged["energy_MWh"].fillna(0.0)
     merged["basis"] = "registry"
+    energy = cell_energy(inventory,length,states,state_of)
+    farm = merged["naics"].map(clean).str.startswith(NAMED_ONLY)
+    if farm.any():
+        # decision 30: the county energy of each crop or animal production
+        # group is split equally among its named facilities
+        count = merged[farm].groupby(["fips","group"])["facility_id"].transform("count")
+        key = pd.MultiIndex.from_frame(merged.loc[farm,["fips","group"]])
+        merged.loc[farm,"energy_MWh"] = energy.reindex(key).fillna(0.0).to_numpy()/count.to_numpy()
 
     taken = named.groupby(["fips","group"]).size()
     key = pd.MultiIndex.from_frame(cells[["fips","group"]])
@@ -405,7 +438,9 @@ def build(year:int,facilities:pd.DataFrame,inventory:pd.DataFrame,establishments
         "peak_hour","minimum_MW","minimum_doy","minimum_hour","shape_source","basis",
         "nameplate_MW","nameplate_source"])
     data = pd.concat([data.drop(columns=["basis"]),stats],axis=1)
-    data = data[data["nameplate_MW"] > THRESHOLD_MW]
+    above = data["nameplate_MW"] > THRESHOLD_MW
+    totals = energy_report(energy,data,above,length)
+    data = data[above]
     report(_logger,f"{len(shapes)} load shapes; {len(data)} facilities above {THRESHOLD_MW} MW",
         PROGRESS["shapes"][1])
 
@@ -448,4 +483,34 @@ def build(year:int,facilities:pd.DataFrame,inventory:pd.DataFrame,establishments
     for column in ["year_start","year_end"]:
         data[column] = pd.to_numeric(data[column],errors="coerce").astype("Int64")
     data = data[COLUMNS].sort_values(["state","fips","facility_id"]).reset_index(drop=True)
-    return data,pd.DataFrame(checks,columns=["facility_id","check","eia860","assigned","message"])
+    checks = pd.DataFrame(checks,columns=["facility_id","check","eia860","assigned","message"])
+    return data,checks,totals
+
+def cell_energy(inventory:pd.DataFrame,length:int,states,state_of:dict) -> pd.Series:
+    """@private Inventory energy (MWh) by county and in-scope NAICS group"""
+    data = inventory.reset_index()
+    data["group"] = group_key(data["naics"],length)
+    data = data[data["group"].map(keep_naics)]
+    if states is not None:
+        data = data[data["fips"].map(state_of).isin(states)]
+    return data.groupby(["fips","group"])["elec_MWh"].sum()
+
+def energy_report(energy:pd.Series,data:pd.DataFrame,above:pd.Series,length:int) -> pd.DataFrame:
+    """@private Inventory energy by county and NAICS group, split into the
+    energy of catalog rows, of facilities at or below the threshold, and
+    energy no facility took (see `Catalog.energy`)"""
+    group = group_key(data["naics"],length)
+    catalog = data[above].groupby([data["fips"],group])["energy_MWh"].sum()
+    below = data[~above].groupby([data["fips"],group])["energy_MWh"].sum()
+    index = energy.index.union(catalog.index).union(below.index)
+    result = pd.DataFrame({
+        "inventory_MWh": energy.reindex(index).fillna(0.0),
+        "catalog_MWh": catalog.reindex(index).fillna(0.0),
+        "below_MWh": below.reindex(index).fillna(0.0),
+        },index=index)
+    result["unallocated_MWh"] = (result["inventory_MWh"]-result["catalog_MWh"]
+        -result["below_MWh"]).clip(lower=0.0)
+    result.insert(0,"agricultural",[str(x).startswith("11") for x in
+        result.index.get_level_values(1)])
+    result.index.names = ["fips","group"]
+    return result.sort_index()

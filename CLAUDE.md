@@ -77,8 +77,10 @@ report and the README badge data at `/coverage/` after Validation passes on
   (`*.openei.org`, `data.openei.org` and `gdr.openei.org` are).
 - Manufacturing shapes come from Census QPC until the GDR 1832 reader exists
   (decision 18a); water is flat until the OpenEI 6461 reader exists (18c).
-- Water and sewage and crop and animal production have no energy anchor, so
-  they are not in the catalog (DESIGN.md open question 2).
+- Water and sewage has no energy anchor, so it is not in the catalog
+  (DESIGN.md open question 2). Crop and animal production (111, 112) is in
+  the catalog as named facilities only, sharing county energy equally
+  (decision 30); `Catalog.energy` reports what no row took.
 - Decisions 24–28 are proposed, not yet agreed.
 
 ## Working rules
