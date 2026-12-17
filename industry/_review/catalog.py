@@ -19,7 +19,6 @@ app = marimo.App(width="medium",app_title="Industrial load catalog review")
 
 @app.cell(hide_code=True)
 def _():
-    import functools
     import datetime as dt
     import marimo as mo
     import pandas as pd
@@ -28,7 +27,7 @@ def _():
     import industry
     from industry.loadshape import hours
     from industry._naics import sector
-    return Counties, alt, dt, functools, hours, industry, mo, pd, sector
+    return Counties, alt, dt, hours, industry, mo, pd, sector
 
 
 @app.cell(hide_code=True)
@@ -69,11 +68,32 @@ def _(Counties, dt, mo):
 
 
 @app.cell(hide_code=True)
-def _(functools, industry):
-    @functools.cache
-    def build(year:int,state:str,utilities:bool):
-        """Catalog of one state and year, cached for the session"""
-        return industry.Catalog(year,states=state,utilities=utilities)
+def _(industry):
+    _catalogs = {}
+
+    def build(year:int,state:str,utilities:bool,bar=None):
+        """Catalog of one state and year, cached for the session
+
+        `bar` is a marimo progress bar; the build advances it by 100 steps,
+        using the fraction of the build that `industry.Catalog` reports to
+        its `progress` callback, with each progress message as the subtitle.
+        """
+        key = (year,state,utilities)
+        done = [0]
+
+        def progress(message,fraction=None):
+            step = 0 if fraction is None else max(0,round(100*fraction)-done[0])
+            done[0] += step
+            if bar is not None:
+                bar.update(increment=step,subtitle=message)
+
+        if key in _catalogs:
+            progress(f"{year} {state} catalog already built",1.0)
+        else:
+            _catalogs[key] = industry.Catalog(year,states=state,utilities=utilities,
+                progress=progress)
+            progress(f"{year} {state} catalog built",1.0)
+        return _catalogs[key]
     return (build,)
 
 
@@ -93,9 +113,11 @@ def _(args, controls, default_state, default_year, mo):
 
 @app.cell(hide_code=True)
 def _(build, mo, selection):
-    with mo.status.spinner(title=f"Building the {selection['year']} catalog for {selection['state']}"):
+    with mo.status.progress_bar(total=100,
+            title=f"Building the {selection['year']} catalog for {selection['state']}",
+            remove_on_exit=True) as _bar:
         try:
-            catalog = build(selection["year"],selection["state"],selection["utilities"])
+            catalog = build(selection["year"],selection["state"],selection["utilities"],_bar)
             error = None
         except Exception as err: # pylint: disable=broad-exception-caught
             catalog = None
@@ -226,9 +248,15 @@ def _(YEARS, mo, selection):
 def _(COLOR, alt, build, compare, county, hours, mo, pd, place, selection):
     mo.stop(compare.value is None or len(compare.value) == 0)
     _rows = []
-    for _year in mo.status.progress_bar(sorted(int(x) for x in compare.value),
-            title="Building catalogs",remove_on_exit=True):
-        _data = build(_year,selection["state"],selection["utilities"])
+    _list = sorted(int(x) for x in compare.value)
+    with mo.status.progress_bar(total=100*len(_list),title="Building catalogs",
+            remove_on_exit=True) as _bar:
+        _built = {}
+        for _n,_year in enumerate(_list):
+            _bar.update(increment=0,title=f"Building the {_year} catalog for {selection['state']} "
+                f"({_n+1} of {len(_list)})")
+            _built[_year] = build(_year,selection["state"],selection["utilities"],_bar)
+    for _year,_data in _built.items():
         if county.value is not None:
             _data = _data[_data["fips"] == county.value]
         _rows.append({"year":str(_year),"facilities":len(_data),

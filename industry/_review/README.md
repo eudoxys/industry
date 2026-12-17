@@ -24,7 +24,11 @@ state and year and shows it by county:
 - **Compare years:** builds the same state for several years and plots the
   facility count, average load, and annual energy for the chosen county.
 
-Each catalog is built once per year, state, and utility setting in a session.
+A progress bar shows each build, advanced by the fraction of the build that
+`industry.Catalog` reports to its `progress` callback, with the current stage
+or download as its subtitle; **Compare years** shows one bar across all the
+years chosen. Each catalog is built once per year, state, and utility setting
+in a session.
 **Every load value is a model estimate, not a measurement.**
 
 ### Running
