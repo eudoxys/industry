@@ -53,6 +53,10 @@ Caveats
     listings only. The field names `ID` and `NAME` are matched without
     regard to case.
 
+  - Some territory polygons are invalid (e.g., self-intersecting rings).
+    When an area share cannot be computed from them, they are repaired with
+    `shapely.make_valid()` for that calculation.
+
   - Facility coordinates may mark an address or a stack rather than the
     service point; facilities near a boundary may be assigned to a
     neighboring utility.
@@ -74,6 +78,8 @@ import zipfile
 import logging
 import pandas as pd
 import shapefile
+from shapely import make_valid
+from shapely.errors import GEOSException
 from shapely.geometry import shape as make_shape, Point
 from shapely.strtree import STRtree
 
@@ -215,7 +221,7 @@ class Territory: # pylint: disable=too-many-instance-attributes
             share = 0.0
             if area is not None and area.area > 0:
                 geometry = self.polygons.loc[self.polygons["utility_id"] == utility,"geometry"]
-                share = sum(area.intersection(x).area for x in geometry)/area.area
+                share = sum(overlap_area(area,x) for x in geometry)/area.area
             shares[utility] = share
         return pd.Series(shares,dtype=float).sort_values(ascending=False,kind="stable")
 
@@ -376,6 +382,19 @@ class Territory: # pylint: disable=too-many-instance-attributes
                 rows.append({"fips":str(values["GEOID"]),
                     "geometry":make_shape(geometry.__geo_interface__)})
         return pd.DataFrame(rows)
+
+def overlap_area(area,geometry) -> float:
+    """@private Area of the intersection of two geometries
+
+    GEOS rejects some invalid polygons (e.g., self-intersecting rings) with a
+    `TopologyException`; both geometries are then repaired with
+    `shapely.make_valid()` and the intersection is computed again.
+    """
+    try:
+        return area.intersection(geometry).area
+    except GEOSException as err:
+        _logger.debug(f"repairing invalid geometry ({err})")
+        return make_valid(area).intersection(make_valid(geometry)).area
 
 def parse_features(features:list) -> pd.DataFrame:
     """@private Territory polygons from GeoJSON features (`ID`, `NAME` in any case)"""

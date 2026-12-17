@@ -38,6 +38,7 @@ Update this file in the same PR that adds, moves, or deletes a file.
 | `industry/cli.py` | CLI `main()` | entry point `industry`; tested by `_test/test_cli.py` |
 | `industry/_naics.py` | NAICS scope and sectors | tested by `_test/test_sources.py` |
 | `industry/_cache.py` | cache folder, downloads | |
+| `industry/_progress.py` | progress reports: `INFO` logs and callbacks (message, optional fraction) | `Catalog(progress=...)`; tested by `_test/test_catalog.py` |
 | `industry/.gitignore` | generated-output ignores | |
 
 ## Tests, validation, and review

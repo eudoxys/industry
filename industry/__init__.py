@@ -4,7 +4,7 @@ Syntax
 ------
 
     industry catalog -y YEAR [-S STATE[,STATE...]] [--no-utilities]
-             [-o OUTPUT] [--refresh] [-d] [-w] [-h] [--version]
+             [-o OUTPUT] [--refresh] [-d] [-v] [-w] [-h] [--version]
 
 Positional arguments
 --------------------
@@ -29,6 +29,9 @@ Optional arguments
   - `-h|--help`: show this help message and exit
 
   - `--version`: show the package version and exit
+
+  - `-v|--verbose`: report progress on standard error while processing
+    commands (stages, downloads, row counts, and elapsed time)
 
   - `-w|--warning`: enable warning messages from python
 

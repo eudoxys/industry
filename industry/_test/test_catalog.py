@@ -1,10 +1,14 @@
 """Offline tests of the facility merge and catalog assembly on synthetic inputs"""
 
+import logging
 import numpy as np
 import pandas as pd
 import pytest
 
 from industry.facilities import merge, COLUMNS as FACILITY_COLUMNS
+from industry import catalog as catalog_module
+from industry import _progress as progress_module
+from industry import _cache as cache_module
 from industry.catalog import Catalog, COLUMNS, major_interests
 from industry.loadshape import hours
 from industry._test.test_loadshape import qpc_table
@@ -115,9 +119,32 @@ def test_catalog_service_and_checks():
     plant = data.set_index("facility_id").loc["110002"]
     assert plant["territory_overlap"] and plant["territory_utilities"] == "Big Utility|Coop"
     checks = data.checks
-    assert set(checks.columns) == {"facility_id","check","eia860","assigned"}
+    assert set(checks.columns) == {"facility_id","check","eia860","assigned","message"}
     assert data.checks[data.checks["facility_id"] == "110002"].empty or \
         set(data.checks.loc[data.checks["facility_id"] == "110002","check"]) <= {"utility","ba"}
+
+def test_catalog_assignment_error():
+    """A facility whose utility assignment fails is flagged; the catalog is still built"""
+    full = catalog()
+    terr = territory()
+    assign = terr.assign
+    def failing(state,fips="",latitude=None,longitude=None,zipcode=""):
+        if fips == "10003":
+            raise RuntimeError("TopologyException: side location conflict")
+        return assign(state,fips,latitude,longitude,zipcode)
+    terr.assign = failing
+    inventory,establishments = inputs()
+    data = Catalog(2022,states="DE",facilities=merge(frs(),ghgrp(),eia860()),inventory=inventory,
+        establishments=establishments,qpc=qpc_table(120),territory=terr)
+    assert len(data) == len(full)
+    bad = data[data["fips"] == "10003"]
+    assert len(bad) > 0 and (bad["utility_method"] == "none").all()
+    assert bad["utility_id"].isna().all() and (bad["ba"] == "").all()
+    good = data[data["fips"] != "10003"]
+    assert (good["utility_method"] != "none").all()
+    errors = data.checks[data.checks["check"] == "error"]
+    assert set(errors["facility_id"]) == set(bad["facility_id"])
+    assert errors["message"].str.contains("side location conflict").all()
 
 def test_catalog_year():
     """Years before 2018 are refused"""
@@ -130,3 +157,83 @@ def test_catalog_year():
 def test_major_interests(interests,count):
     """Major program interests are counted for ranking"""
     assert major_interests(interests) == count
+
+def test_catalog_progress(caplog):
+    """The catalog reports its stages at INFO"""
+    with caplog.at_level(logging.INFO,logger=catalog_module._logger.name):
+        data = catalog()
+    text = caplog.text
+    assert "building the 2022 catalog for DE" in text
+    assert "computing load shapes" in text and "assigning utilities" in text
+    assert f"catalog has {len(data)} facilities" in text
+
+def test_progress(caplog):
+    """Loops of 1000 or more rows report every 10%"""
+    with caplog.at_level(logging.INFO,logger=catalog_module._logger.name):
+        for count in range(2000):
+            catalog_module._progress("loop",count,2000,"shapes") # pylint: disable=protected-access
+        catalog_module._progress("short",5,10,"shapes") # pylint: disable=protected-access
+    assert caplog.text.count("loop:") == 9 and "short" not in caplog.text
+
+def test_catalog_progress_callback(caplog):
+    """`progress` receives the stage messages at any logging level and is removed afterwards"""
+    messages = []
+    with caplog.at_level(logging.WARNING):
+        data = catalog(progress=messages.append)
+    assert messages[0] == "building the 2022 catalog for DE"
+    assert messages[-1].startswith(f"catalog has {len(data)} facilities")
+    assert not caplog.text
+    catalog()
+    assert messages[-1].startswith(f"catalog has {len(data)} facilities") and len(messages) > 3
+    assert not progress_module._callbacks # pylint: disable=protected-access
+
+def test_catalog_progress_stop():
+    """An exception raised by `progress` stops the build and removes the callback"""
+    def stop(message):
+        raise KeyboardInterrupt(message)
+    with pytest.raises(KeyboardInterrupt,match="building"):
+        catalog(progress=stop)
+    assert not progress_module._callbacks # pylint: disable=protected-access
+
+def test_download_progress(monkeypatch):
+    """Downloads report through the installed callback"""
+    class Response: # pylint: disable=too-few-public-methods,missing-class-docstring
+        status_code = 200
+        content = b"x"*2000000
+        def __enter__(self):
+            return self
+        def __exit__(self,*exc):
+            return False
+    monkeypatch.setattr(cache_module.requests,"get",lambda *a,**k: Response())
+    messages = []
+    with progress_module.callback(messages.append):
+        assert cache_module.download("https://example.com/x") == Response.content
+    assert messages == ["downloading https://example.com/x","downloaded 2.0 MB in 0 s"]
+
+def test_catalog_progress_fraction():
+    """A two-argument `progress` receives the fraction completed, never decreasing"""
+    calls = []
+    data = catalog(progress=lambda message,fraction: calls.append((message,fraction)))
+    fractions = [x for _,x in calls if x is not None]
+    assert calls[0] == ("building the 2022 catalog for DE",0.0)
+    assert calls[-1][0].startswith(f"catalog has {len(data)} facilities") and calls[-1][1] == 1.0
+    assert fractions == sorted(fractions) and all(0 <= x <= 1 for x in fractions)
+
+@pytest.mark.parametrize("func,expected",[
+    (lambda message: None,False),
+    (lambda message,fraction=None: None,True),
+    (lambda *args: None,True),
+    (print,True),
+    (list().append,False),
+    ])
+def test_accepts_fraction(func,expected):
+    """Callbacks get the fraction only when they accept a second positional argument"""
+    assert progress_module.accepts_fraction(func) is expected
+
+def test_progress_loop_fraction():
+    """Loop reports carry the fraction within the stage span"""
+    calls = []
+    with progress_module.callback(lambda message,fraction: calls.append(fraction)):
+        catalog_module._progress("loop",500,1000,"shapes") # pylint: disable=protected-access
+    start,stop = catalog_module.PROGRESS["shapes"]
+    assert calls == [pytest.approx((start+stop)/2)]

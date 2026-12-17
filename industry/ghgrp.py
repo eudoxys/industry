@@ -122,7 +122,6 @@ class GHGRP(pd.DataFrame):
                     url = "https://www.epa.gov" + url
         except RuntimeError as err:
             _logger.warning(f"{cls.PAGE} not read ({err}); using {url}")
-        _logger.debug(f"downloading {url}")
         return download(url)
 
     @classmethod

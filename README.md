@@ -59,8 +59,30 @@ code utility look-up, and the Census county boundaries.
 
     industry catalog -y 2022 -S DE -o catalog_DE_2022.csv
 
+Add `-v|--verbose` to report the progress of each stage (downloads, row
+counts, elapsed time) on standard error.
+
 ## Python
 
     from industry import Catalog
     catalog = Catalog(2022,states="DE")
     print(catalog[["name","naics","nameplate_MW","peak_MW","peak_doy","peak_hour","utility","ba"]])
+
+Pass `progress` to receive the same progress messages as `industry -v`,
+e.g., to update a marimo spinner:
+
+    import marimo as mo
+    with mo.status.spinner(title="Building catalog") as spinner:
+        catalog = Catalog(2022,states="DE",progress=lambda x: spinner.update(subtitle=x))
+
+A function with a second argument also receives the approximate fraction of
+the build completed (0 to 1, or `None` for messages that do not change it),
+e.g., for a progress bar:
+
+    with mo.status.progress_bar(total=100,title="Building catalog") as bar:
+        done = [0]
+        def progress(message,fraction=None):
+            step = 0 if fraction is None else round(100*fraction)-done[0]
+            done[0] += step
+            bar.update(increment=step,subtitle=message)
+        catalog = Catalog(2022,states="DE",progress=progress)
