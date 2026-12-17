@@ -49,7 +49,11 @@ Method
 
   7. **Utility and BA.** `industry.Territory` (skipped when
      `utilities=False`). Differences from the EIA-860 transmission or
-     distribution owner and BA are listed in the `checks` attribute.
+     distribution owner and BA are listed in the `checks` attribute. A
+     facility whose assignment fails (e.g., on an invalid territory polygon
+     that cannot be repaired) keeps its row with no utility or BA
+     (`utility_method` = `none`) and is listed in `checks` with the error;
+     the rest of the catalog is unaffected.
 
 What is not promised
 --------------------
@@ -114,8 +118,12 @@ class Catalog(pd.DataFrame):
     Attributes
     ----------
 
-      - `checks`: rows where the assigned utility or BA differs from the
-        EIA-860 transmission/distribution owner or BA of a hosted plant
+      - `checks`: one row per finding, with columns `facility_id`, `check`,
+        `eia860`, `assigned`, and `message`. `check` is `utility` or `ba`
+        where the assigned utility or BA differs from the EIA-860
+        transmission/distribution owner or BA of a hosted plant, or `error`
+        where the utility and BA could not be assigned (`message` gives the
+        reason)
     """
 
     _metadata = ["checks"]
@@ -319,8 +327,15 @@ def build(year:int,facilities:pd.DataFrame,inventory:pd.DataFrame,establishments
             service.append({"utility_id":pd.NA,"utility":"","territory_overlap":False,
                 "territory_utilities":"","ba":"","utility_method":"none"})
             continue
-        found = territory.assign(row.state,row.fips,row.latitude,row.longitude,
-            row.zip if isinstance(row.zip,str) else "")
+        try:
+            found = territory.assign(row.state,row.fips,row.latitude,row.longitude,
+                row.zip if isinstance(row.zip,str) else "")
+        except Exception as err: # pylint: disable=broad-exception-caught
+            _logger.warning(f"facility {row.facility_id}: utility and BA not assigned ({err})")
+            found = {"utility_id":pd.NA,"utility":"","territory_overlap":False,
+                "territory_utilities":"","ba":"","utility_method":"none"}
+            checks.append({"facility_id":row.facility_id,"check":"error",
+                "eia860":pd.NA,"assigned":pd.NA,"message":f"{type(err).__name__}: {err}"})
         service.append(found)
         if pd.notna(row.td_owner) and pd.notna(found["utility_id"]) \
                 and int(row.td_owner) != int(found["utility_id"]):
@@ -339,4 +354,4 @@ def build(year:int,facilities:pd.DataFrame,inventory:pd.DataFrame,establishments
     for column in ["year_start","year_end"]:
         data[column] = pd.to_numeric(data[column],errors="coerce").astype("Int64")
     data = data[COLUMNS].sort_values(["state","fips","facility_id"]).reset_index(drop=True)
-    return data,pd.DataFrame(checks,columns=["facility_id","check","eia860","assigned"])
+    return data,pd.DataFrame(checks,columns=["facility_id","check","eia860","assigned","message"])

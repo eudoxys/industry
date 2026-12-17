@@ -1,7 +1,7 @@
 """Offline tests of utility and BA assignment on synthetic territories"""
 
 import pandas as pd
-from shapely.geometry import box
+from shapely.geometry import box, Polygon
 
 from industry.territory import Territory, parse_features, normalize_county
 
@@ -44,6 +44,20 @@ def test_county_fallback():
     assert found["utility_method"] == "county" and found["territory_overlap"]
     assert found["utility_id"] == 1, "largest area share not chosen"
     assert found["territory_utilities"] == "Big Utility|Muni"
+
+def test_county_invalid_polygon():
+    """A self-intersecting territory polygon is repaired instead of failing"""
+    base = territory()
+    bowtie = Polygon([(1,0),(2,1),(2,0),(1,1),(1,0)]) # covers half of county 10003
+    assert not bowtie.is_valid
+    polygons = pd.DataFrame({"utility_id":[1,3],"name":["Big Utility","Muni"],
+        "geometry":[box(0,0,1,1),bowtie]})
+    terr = Territory(2022,polygons=polygons,counties=base.counties,listed=base.listed,
+        sales=base.sales,zipcodes=base.zipcodes)
+    shares = terr.county("10003")
+    assert abs(shares[3]-0.5) < 1e-9 and shares[1] == 0
+    found = terr.assign("DE","10003")
+    assert found["utility_method"] == "county" and found["utility_id"] == 3
 
 def test_no_service():
     """No coordinates and no county gives no utility"""
