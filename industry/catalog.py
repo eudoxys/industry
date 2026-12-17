@@ -3,7 +3,9 @@
 `Catalog` returns one row per facility active in a year whose nameplate load
 exceeds 1 MW (decisions 5, 6, 6b and 21 in DESIGN.md), with its NAICS code,
 location, years of operation, modeled load statistics, serving utility, and
-balancing authority.
+balancing authority. By default it also returns one aggregate row per county
+and NAICS code for the loads at or below 1 MW (decision 6c, see
+`aggregate_loads()`); `aggregate=False` leaves them out.
 
 **Every load value is a model estimate, not a measurement** (decision 1).
 
@@ -66,7 +68,16 @@ Method
 
   6. **Nameplate and filter.** `nameplate_MW` is the largest value given in
      `nameplates` for the facility, or else `peak_MW/0.8`; rows with
-     `nameplate_MW <= 1` are dropped.
+     `nameplate_MW <= 1` are dropped, or, when `aggregate=True` (the
+     default), replaced by aggregate rows (step 6b).
+
+  6b. **Aggregates.** The facilities dropped at step 6 are grouped by county
+     and NAICS code; each group becomes one row named
+     `AGGREGATED <NAICS> LESS THAN 1MW` (`AGG-<fips>-<naics>`,
+     `basis="aggregate"`) located at the county centroid. Its average load
+     and nameplate are the sums over the group, and its peak and minimum are
+     those of the summed hourly load (see `aggregate_loads()` for the
+     methods).
 
   7. **Utility and BA.** `industry.Territory` (skipped when
      `utilities=False`). Differences from the EIA-860 transmission or
@@ -74,7 +85,8 @@ Method
      facility whose assignment fails (e.g., on an invalid territory polygon
      that cannot be repaired) keeps its row with no utility or BA
      (`utility_method` = `none`) and is listed in `checks` with the error;
-     the rest of the catalog is unaffected.
+     the rest of the catalog is unaffected. Aggregate rows are assigned at
+     their county centroid.
 
 What is not promised
 --------------------
@@ -84,10 +96,17 @@ What is not promised
 
   - Crop and animal production appears only as named facilities (EPA FRS,
     GHGRP, EIA-860), which share their county's energy equally whatever
-    their size (decision 30). Energy of counties with no named farm, and of
-    farms at or below the threshold, is reported in `energy`, not in rows.
+    their size (decision 30). Energy of counties with no named farm is
+    reported in `energy`, not in rows; farms at or below the threshold are
+    in the aggregate rows (or, with `aggregate=False`, only in `energy`).
 
   - Synthetic facilities have no name or coordinates.
+
+  - Aggregate rows are not facilities: their coordinates are the county
+    centroid, not the location of any load, so their utility and BA are
+    those at the centroid (or of the county step when the centroid is in no
+    territory), even where the loads they represent are served by other
+    utilities in the county. Their `nameplate_MW` may be 1 MW or less.
 
   - Times of peak and minimum come from the NAICS shape, so facilities with
     the same shape share them.
@@ -161,8 +180,10 @@ class Catalog(pd.DataFrame):
       - `energy`: inventory energy by county (`fips`) and NAICS group
         (`group`, 3 digits) in scope, with columns `agricultural` (group
         starts with `11`), `inventory_MWh` (the cell's energy for the
-        year), `catalog_MWh` (energy of catalog rows), `below_MWh` (energy
-        of facilities at or below the 1 MW threshold), and
+        year), `catalog_MWh` (energy of the facilities above the 1 MW
+        threshold), `below_MWh` (energy of facilities at or below the
+        threshold, which is the energy of the aggregate rows when
+        `aggregate=True`), and
         `unallocated_MWh` (energy no facility took, e.g., crop and animal
         production in a county with no named farm);
         `catalog_MWh + below_MWh + unallocated_MWh = inventory_MWh`
@@ -182,6 +203,7 @@ class Catalog(pd.DataFrame):
             nameplates:dict[str,float|list[float]]|None=None,
             override:dict[str,pd.Series]|None=None,
             utilities:bool=True,
+            aggregate:bool=True,
             facilities:pd.DataFrame|None=None,
             inventory:pd.DataFrame|None=None,
             establishments:pd.DataFrame|None=None,
@@ -204,6 +226,10 @@ class Catalog(pd.DataFrame):
           - `override`: measured hourly load in MW by facility id (decision 14)
 
           - `utilities`: assign utility and BA (default `True`)
+
+          - `aggregate`: add one row per county and NAICS code for the loads
+            with nameplate at or below 1 MW (default `True`; decision 6c and
+            `aggregate_loads()`)
 
           - `facilities`, `inventory`, `establishments`, `territory`, `qpc`:
             inputs to use instead of building them
@@ -254,11 +280,13 @@ class Catalog(pd.DataFrame):
                     territory = Territory(year,refresh=refresh)
             rows,checks,totals = build(year,facilities,inventory,establishments,qpc,
                 states=states,nameplates=nameplates or {},override=override or {},
-                territory=territory if utilities else None)
+                territory=territory if utilities else None,aggregate=aggregate)
             super().__init__(rows)
             self.checks = checks
             self.energy = totals
-            report(_logger,f"catalog has {len(rows)} facilities above {THRESHOLD_MW} MW "
+            count = int((rows["basis"] == "aggregate").sum())
+            report(_logger,f"catalog has {len(rows)} rows: {len(rows)-count} facilities above "
+                f"{THRESHOLD_MW} MW{f' and {count} aggregates' if aggregate else ''} "
                 f"({len(checks)} checks) in {time.time()-start:.0f} s",1.0)
 
 PROGRESS = {
@@ -341,7 +369,7 @@ def slots(establishments:pd.DataFrame,inventory:pd.DataFrame,length:int) -> pd.D
         kind="stable").reset_index(drop=True)[["fips","group","naics","employees","energy_MWh"]]
 
 def build(year:int,facilities:pd.DataFrame,inventory:pd.DataFrame,establishments:pd.DataFrame,
-        qpc,*,states,nameplates:dict,override:dict,territory) \
+        qpc,*,states,nameplates:dict,override:dict,territory,aggregate:bool=False) \
         -> tuple[pd.DataFrame,pd.DataFrame,pd.DataFrame]:
     """@private Build the catalog rows (see the module documentation)"""
     # pylint: disable=too-many-locals,too-many-statements,too-many-branches,too-many-arguments
@@ -410,6 +438,7 @@ def build(year:int,facilities:pd.DataFrame,inventory:pd.DataFrame,establishments
     # shapes and statistics (shapes are shared by NAICS code and time zone)
     shapes = {}
     records = []
+    keys = [] # shape key of each row, or None for measured loads
     report(_logger,f"computing load shapes and statistics for {len(data)} facilities",
         PROGRESS["shapes"][0])
     for count,row in enumerate(data.itertuples(index=False)):
@@ -419,6 +448,7 @@ def build(year:int,facilities:pd.DataFrame,inventory:pd.DataFrame,establishments
             measured = override[row.facility_id]
             stats = statistics(measured/measured.mean(),float(measured.mean()),offset)
             stats.update(shape_source="override",basis="override")
+            keys.append(None)
         else:
             shape_key = (clean(row.naics),offset)
             if shape_key not in shapes:
@@ -426,6 +456,7 @@ def build(year:int,facilities:pd.DataFrame,inventory:pd.DataFrame,establishments
             shape = shapes[shape_key]
             stats = statistics(shape,row.energy_MWh/nhours,offset)
             stats.update(shape_source=shape.source,basis=row.basis)
+            keys.append(shape_key)
         reported = nameplates.get(row.facility_id)
         reported = max(reported) if isinstance(reported,(list,tuple)) and reported else reported
         modeled = stats["peak_MW"]/UTILIZATION
@@ -440,9 +471,20 @@ def build(year:int,facilities:pd.DataFrame,inventory:pd.DataFrame,establishments
     data = pd.concat([data.drop(columns=["basis"]),stats],axis=1)
     above = data["nameplate_MW"] > THRESHOLD_MW
     totals = energy_report(energy,data,above,length)
+    keys = pd.Series(keys,index=data.index,dtype=object)
+    small = data[~above]
     data = data[above]
-    report(_logger,f"{len(shapes)} load shapes; {len(data)} facilities above {THRESHOLD_MW} MW",
-        PROGRESS["shapes"][1])
+    if aggregate:
+        groups = aggregate_loads(small,{i:shapes[k] if k is not None else override[f]
+                for i,k,f in zip(small.index,keys[small.index],small["facility_id"])},
+            counties=counties)
+        data = pd.concat([data,groups],ignore_index=True)
+        report(_logger,f"{len(shapes)} load shapes; {len(data)-len(groups)} facilities above "
+            f"{THRESHOLD_MW} MW; {len(small)} at or below in {len(groups)} aggregates",
+            PROGRESS["shapes"][1])
+    else:
+        report(_logger,f"{len(shapes)} load shapes; {len(data)} facilities above {THRESHOLD_MW} MW",
+            PROGRESS["shapes"][1])
 
     # utility and BA
     checks = []
@@ -514,3 +556,128 @@ def energy_report(energy:pd.Series,data:pd.DataFrame,above:pd.Series,length:int)
         result.index.get_level_values(1)])
     result.index.names = ["fips","group"]
     return result.sort_index()
+
+def aggregate_loads(small:pd.DataFrame,hourly:dict,*,
+        counties:pd.DataFrame|None=None) -> pd.DataFrame:
+    """Aggregate the loads at or below the nameplate threshold by county and NAICS code
+
+    Arguments
+    ---------
+
+      - `small`: catalog rows (before utility assignment) of the facilities
+        whose `nameplate_MW` is at or below `THRESHOLD_MW`, with at least
+        the columns `facility_id`, `fips`, `naics`, `average_MW`,
+        `nameplate_MW`, `shape_source` and `sources`
+
+      - `hourly`: hourly load of each row of `small`, by index label: a
+        per-unit shape with mean 1 (`industry.LoadShape`), scaled here by the
+        row's `average_MW`, or a measured load in MW (`basis="override"`)
+
+      - `counties`: county table (`fips.Counties()` by default)
+
+    Returns
+    -------
+
+      - `pd.DataFrame`: one row per county and NAICS code present in
+        `small`, with the columns of the rows before utility assignment
+
+    Description
+    -----------
+
+    The rows of `small` are grouped by county FIPS code and NAICS code (the
+    full code of each row). Each group $G$ becomes one row with:
+
+      - `facility_id`: `AGG-<fips>-<naics>`
+
+      - `name`: `AGGREGATED <naics> LESS THAN 1MW`
+
+      - `latitude`, `longitude`: the county centroid (`fips.Counties` `LAT`
+        and `LON`); `location_source` is `county_centroid`
+
+      - `basis`: `aggregate`; `nameplate_source`: `aggregate`;
+        `year_start` and `year_end` NA (the group changes from year to year)
+
+      - `shape_source`, `sources`: the `+`-joined distinct values of the
+        members
+
+    The load values are aggregated as follows. Let $p_i(t)$ be the hourly
+    load in MW of member $i \\in G$ in hour $t$ of the year: its per-unit
+    shape $s_i(t)$ times its `average_MW` $\\bar p_i$, or its measured
+    load. The aggregate hourly load is the sum
+
+    $$ P(t) = \\sum_{i \\in G} p_i(t), $$
+
+    from which:
+
+      - **Average** (`average_MW`): $\\bar P = \\sum_{i \\in G} \\bar p_i$, the
+        mean of $P(t)$. Averages add, so the annual energy of the group is
+        conserved exactly.
+
+      - **Peak** (`peak_MW`, `peak_doy`, `peak_hour`): the coincident peak
+        $\\max_t P(t)$ and its hour, not the sum of the member peaks
+        $\\sum_i \\max_t p_i(t)$. The coincident peak is never larger than
+        the sum of the member peaks. Modeled members of one county and NAICS
+        code share one shape (the shape depends only on the NAICS code and
+        the county time zone), so for them $P(t) = s(t) \\bar P$ and the two
+        are equal; they differ only when the group includes measured loads.
+
+      - **Minimum** (`minimum_MW`, `minimum_doy`, `minimum_hour`): the
+        coincident minimum $\\min_t P(t)$ and its hour, computed the same way.
+
+      - **Nameplate** (`nameplate_MW`): the sum of the member nameplates
+        $\\sum_{i \\in G} N_i$, because nameplate (service) capacities add.
+        Each $N_i$ is at least the member's peak, so the sum is at least the
+        coincident peak.
+
+    Times are local standard time, hour-beginning (decision 7), using the
+    county time-zone offset. Member hourly loads are added by position (hour
+    of the year), so measured loads must have one value per hour of the
+    year, like the shapes.
+
+    Raises
+    ------
+
+      - `ValueError`: the hourly loads of a group differ in length
+    """
+    # pylint: disable=too-many-locals
+    columns = ["facility_id","naics","name","fips","state","county","latitude","longitude",
+        "location_source","zip","year_start","year_end","sources","td_owner","eia860_ba",
+        "average_MW","peak_MW","peak_doy","peak_hour","minimum_MW","minimum_doy","minimum_hour",
+        "shape_source","basis","nameplate_MW","nameplate_source"]
+    if len(small) == 0:
+        return pd.DataFrame(columns=columns)
+    if counties is None:
+        counties = Counties()
+    county = counties.set_index("FIPS")
+    def distinct(values) -> str:
+        return "+".join(dict.fromkeys(x for value in values for x in str(value).split("+") if x))
+    rows = []
+    for (fips,naics),group in small.groupby(["fips","naics"],sort=True):
+        index = None
+        total = None
+        for label,row in group.iterrows():
+            load = hourly[label]
+            if isinstance(load,LoadShape):
+                load = load*row["average_MW"]
+            if total is None:
+                index,total = load.index,np.asarray(load,dtype=float).copy()
+            elif len(load) != len(total):
+                raise ValueError(f"hourly load of {row['facility_id']} has {len(load)} values, "
+                    f"not {len(total)} as the other loads of {fips} {naics}")
+            else:
+                total += np.asarray(load,dtype=float)
+        average = float(group["average_MW"].sum())
+        offset = float(county["TZOFFSET"].get(fips,-6.0))
+        shape = pd.Series(total/average if average > 0 else total,index=index)
+        stats = statistics(shape,average,offset)
+        rows.append({"facility_id":f"AGG-{fips}-{naics}","naics":naics,
+            "name":f"AGGREGATED {naics} LESS THAN 1MW","fips":fips,
+            "state":county["ST"].get(fips,group["state"].iloc[0]),
+            "county":county["COUNTY"].get(fips,group["county"].iloc[0]),
+            "latitude":float(county["LAT"].get(fips,float("nan"))),
+            "longitude":float(county["LON"].get(fips,float("nan"))),
+            "location_source":"county_centroid","zip":"","year_start":pd.NA,"year_end":pd.NA,
+            "sources":distinct(group["sources"]),"td_owner":pd.NA,"eia860_ba":"",
+            **stats,"shape_source":distinct(group["shape_source"]),"basis":"aggregate",
+            "nameplate_MW":float(group["nameplate_MW"].sum()),"nameplate_source":"aggregate"})
+    return pd.DataFrame(rows,columns=columns)

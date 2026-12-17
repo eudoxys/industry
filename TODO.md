@@ -32,5 +32,6 @@
 
 - [x] `Catalog(year)` for 2018 on (see `industry.catalog`)
 - [x] Package scaffolding, CLI, tests, docs
+- [x] Aggregate loads at or below 1 MW by county and NAICS code (decision 6c; see `industry.catalog.aggregate_loads`)
 - [ ] Validation against EIA-930 BA load in industrial-dominated BAs (`industry/_validate/`)
 - [ ] First national build and release

@@ -72,6 +72,9 @@ def test_catalog():
     data = Catalog(YEAR,states=STATE)
     assert len(data) > 5
     assert not data.duplicated(["facility_id","year"]).any()
-    assert (data["nameplate_MW"] > 1).all()
+    assert (data.loc[data["basis"] != "aggregate","nameplate_MW"] > 1).all()
+    aggregates = data[data["basis"] == "aggregate"]
+    assert not aggregates.duplicated(["fips","naics"]).any()
+    assert aggregates["latitude"].notna().all()
     assert (data["state"] == STATE).all()
     assert (data["ba"] != "").mean() > 0.9
