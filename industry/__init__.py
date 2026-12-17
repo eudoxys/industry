@@ -62,9 +62,11 @@ expected to satisfy:
      standard time, hour-beginning); `agricultural` is true exactly when the
      NAICS code starts with `11`.
 
-  4. **Energy.** In each county and NAICS group that has CBP
-     establishments, the energy of the catalog rows plus the rows below the
-     threshold equals the inventory energy of the cell.
+  4. **Energy.** In each county and NAICS group in scope, the energy of
+     the catalog rows, of the facilities at or below the threshold, and
+     the energy no facility took add up to the inventory energy of the
+     cell (`Catalog.energy`); the last is zero where the cell has CBP
+     establishments.
 
   5. **Repeatability.** The same inputs give the same rows.
 
@@ -73,9 +75,13 @@ What is not promised
 
   - Measured loads: values are modeled unless `override` data are given.
 
-  - Water and sewage (NAICS 2213) and crop and animal production (111,
-    112): the energy inventory has no cells for them yet, so they are not
-    in the catalog.
+  - Water and sewage (NAICS 2213): the energy inventory has no cells for
+    it yet, so it is not in the catalog.
+
+  - Crop and animal production (111, 112) appears only as named
+    facilities, which share their county's energy equally (decision 30);
+    `Catalog.energy` reports the energy of counties with no named farm and
+    of farms at or below the threshold.
 
   - Manufacturing shapes use the Census QPC schedule; the NLR GDR 1832
     schedules (DESIGN.md decision 18a) and the OpenEI 6461 water shape

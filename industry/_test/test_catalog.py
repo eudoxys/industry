@@ -146,6 +146,44 @@ def test_catalog_assignment_error():
     assert set(errors["facility_id"]) == set(bad["facility_id"])
     assert errors["message"].str.contains("side location conflict").all()
 
+def test_catalog_agriculture_named_only():
+    """Crop and animal production energy goes to named facilities only, in
+    equal shares; the energy report accounts for every cell"""
+    farms = pd.DataFrame({
+        "registry_id":["120001","120002","120003"],
+        "name":["Dairy A","Dairy B","Small Ranch"],
+        "state":["DE"]*3,"fips":["10001","10001","10003"],"county":["KENT","KENT","NEW CASTLE"],
+        "latitude":[0.5,0.5,np.nan],"longitude":[0.25,0.25,np.nan],
+        "naics":["112120","112120","112210"],"naics_all":["112120","112120","112210"],
+        "ghgrp_id":pd.array([pd.NA]*3,dtype="Int64"),"eia860_plant":pd.array([pd.NA]*3,dtype="Int64"),
+        "interests":["ICIS-NPDES NON-MAJOR","",""],
+        }).set_index("registry_id")
+    inventory,establishments = inputs()
+    farm_cells = pd.DataFrame({"fips":["10001","10003","10003"],"naics":["112120","112210","111150"],
+        "elec_MWh":[8760*4.0,8760*0.5,8760*3.0],"base_MWh":[1.0]*3}).set_index(["fips","naics"])
+    inventory = pd.concat([inventory,farm_cells])
+    cbp_farm = pd.DataFrame({"fips":["10001"],"naics":["112120"],"size_class":["n100_249"],
+        "establishments":[5.0],"employees_mean":[150.0],"estimated":[False]}) \
+        .set_index(["fips","naics","size_class"])
+    establishments = pd.concat([establishments,cbp_farm])
+    data = Catalog(2022,states="DE",facilities=merge(pd.concat([frs(),farms]),ghgrp(),eia860()),
+        inventory=inventory,establishments=establishments,qpc=qpc_table(120),territory=territory())
+    farm_rows = data[data["naics"].str[:3].isin(["111","112"])]
+    assert set(farm_rows["facility_id"]) == {"120001","120002"}, "only named farms above 1 MW"
+    assert np.allclose(farm_rows["average_MW"],2.0), "county energy not split equally"
+    assert farm_rows["agricultural"].all() and (farm_rows["basis"] == "registry").all()
+    assert not data["facility_id"].str.startswith("SYN-10001-112").any(), "synthetic farm made"
+    energy = data.energy
+    assert list(energy.columns) == ["agricultural","inventory_MWh","catalog_MWh","below_MWh",
+        "unallocated_MWh"]
+    total = energy["catalog_MWh"]+energy["below_MWh"]+energy["unallocated_MWh"]
+    assert np.allclose(total,energy["inventory_MWh"])
+    assert np.isclose(energy.loc[("10001","112"),"catalog_MWh"],8760*4.0)
+    assert np.isclose(energy.loc[("10003","112"),"below_MWh"],8760*0.5), "small farm not reported"
+    assert np.isclose(energy.loc[("10003","111"),"unallocated_MWh"],8760*3.0), \
+        "county without a named farm not reported"
+    assert energy.loc[("10003","111"),"agricultural"] and not energy.loc[("10001","331"),"agricultural"]
+
 def test_catalog_year():
     """Years before 2018 are refused"""
     with pytest.raises(ValueError):

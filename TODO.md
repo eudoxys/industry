@@ -12,7 +12,9 @@
 
 - [ ] Agree proposed decisions 24–28 (`DESIGN.md` draft 7)
 
-- [ ] Energy anchor for water and sewage and for crop and animal production (`DESIGN.md` open question 2)
+- [x] Crop and animal production in the catalog as named facilities (see `DESIGN.md` decision 30, `Catalog.energy`)
+
+- [ ] Energy anchor for water and sewage (`DESIGN.md` open question 2)
 
 # Data accessors
 
