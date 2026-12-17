@@ -12,7 +12,9 @@
 
 - [ ] Agree proposed decisions 24–28 (`DESIGN.md` draft 7)
 
-- [ ] Energy anchor for water and sewage and for crop and animal production (`DESIGN.md` open question 2)
+- [x] Crop and animal production in the catalog as named facilities (see `DESIGN.md` decision 30, `Catalog.energy`)
+
+- [ ] Energy anchor for water and sewage (`DESIGN.md` open question 2)
 
 # Data accessors
 
@@ -30,5 +32,6 @@
 
 - [x] `Catalog(year)` for 2018 on (see `industry.catalog`)
 - [x] Package scaffolding, CLI, tests, docs
+- [x] Aggregate loads at or below 1 MW by county and NAICS code (decision 6c; see `industry.catalog.aggregate_loads`)
 - [ ] Validation against EIA-930 BA load in industrial-dominated BAs (`industry/_validate/`)
 - [ ] First national build and release

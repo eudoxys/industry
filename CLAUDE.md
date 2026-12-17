@@ -7,7 +7,9 @@ file records only what is specific to this package.
 ## What this is
 
 A catalog of US industrial and agricultural electric loads whose nameplate
-exceeds 1 MW, one row per facility per year from 2018 on, built from public
+exceeds 1 MW, one row per facility per year from 2018 on (plus, by default,
+one aggregate row per county and NAICS code for the loads at or below 1 MW,
+decision 6c), built from public
 data (EPA FRS and GHGRP, EIA-860/861, NREL county industrial inventory,
 Census CBP and QPC, HIFLD service territories). Python 3.12, alpha. Every
 load value is modeled, never measured.
@@ -77,8 +79,10 @@ report and the README badge data at `/coverage/` after Validation passes on
   (`*.openei.org`, `data.openei.org` and `gdr.openei.org` are).
 - Manufacturing shapes come from Census QPC until the GDR 1832 reader exists
   (decision 18a); water is flat until the OpenEI 6461 reader exists (18c).
-- Water and sewage and crop and animal production have no energy anchor, so
-  they are not in the catalog (DESIGN.md open question 2).
+- Water and sewage has no energy anchor, so it is not in the catalog
+  (DESIGN.md open question 2). Crop and animal production (111, 112) is in
+  the catalog as named facilities only, sharing county energy equally
+  (decision 30); `Catalog.energy` reports what no row took.
 - Decisions 24–28 are proposed, not yet agreed.
 
 ## Working rules

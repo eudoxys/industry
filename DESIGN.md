@@ -1,4 +1,4 @@
-# eudoxys/industry — package design (draft 8)
+# eudoxys/industry — package design (draft 9)
 
 Status: draft for review, 2026-12-15; maintainer answers to draft 1 open
 questions recorded 2026-12-16 (decisions 6, 6b, 11, 12, 15–18); draft 2
@@ -7,7 +7,9 @@ filter recorded 2026-12-16 (decision 21); agriculture, mining and water
 shapes recorded 2026-12-16 (decisions 18, 22); NEMS review recorded
 2026-12-16 (decision 23); first implementation 2026-12-16 proposes
 decisions 24–28 for review; territory source and ZIP code step
-proposed 2026-12-16 (decisions 11c, 29)
+proposed 2026-12-16 (decisions 11c, 29); crop and animal production
+allocation recorded 2026-12-17 (decision 30); aggregates of loads at or
+below 1 MW added 2026-12-17 (decision 6c)
 
 ## Purpose
 
@@ -49,7 +51,8 @@ reversed decision in place and note the date.
 | 3 | Delivered as the `eudoxys/industry` package (this repo), with a cached national catalog. Agreed with maintainer 2026-12-15. |
 | 4 | Coverage is all US states and DC in the first build, not WECC only. Agreed with maintainer 2026-12-15. |
 | 5 | A row is one facility in one calendar year. Facility-level columns (`naics`, `name`, location, `year_start`, `year_end`, `agricultural`) repeat across a facility's years. |
-| 6 | The 1 MW threshold applies to `nameplate_MW` (decision 6b): a facility-year is kept when `nameplate_MW > 1`. Edited 2026-12-16 (draft 1 proposed modeled `peak_MW`); maintainer decision. |
+| 6 | The 1 MW threshold applies to `nameplate_MW` (decision 6b): a facility-year is kept when `nameplate_MW > 1`. Edited 2026-12-16 (draft 1 proposed modeled `peak_MW`); maintainer decision. Decision 6c adds aggregate rows for the facility-years the threshold drops. |
+| 6c | Facility-years with `nameplate_MW <= 1` are kept, by default, as one aggregate row per county FIPS and NAICS code: `facility_id` `AGG-<fips>-<naics>`, `name` `AGGREGATED <NAICS> LESS THAN 1MW`, `basis` and `nameplate_source` `aggregate`, located at the county centroid (`fips.Counties` `LAT`, `LON`; `location_source` `county_centroid`), with utility and BA assigned at that point (decisions 11, 12). `average_MW` is the sum of the member averages (energy conserved); `peak_MW` and `minimum_MW` and their times are the coincident peak and minimum of the summed hourly member loads (equal to the sums of the member values when the members share one shape, as modeled members of one county and NAICS code do); `nameplate_MW` is the sum of the member nameplates. `Catalog(aggregate=False)` and the CLI `--no-aggregate` leave them out. Maintainer request 2026-12-17. |
 | 6b | `nameplate_MW` is the largest nameplate (service capacity) value reported for the facility by any source; `nameplate_source` names that source. Every available source that reports a nameplate or service capacity for the facility counts, and the largest of the available values is used. When no source reports one, `nameplate_MW = peak_MW / 0.8` (peak load is 80% of nameplate) and `nameplate_source` is `modeled`. Maintainer decisions 2026-12-16 (largest available value confirmed in draft 2 review). |
 | 7 | Times of peak and minimum are reported in local standard time (no DST), hour-beginning, `hour` 0–23, `doy` 1–366. |
 | 8 | `agricultural` is true when the 6-digit NAICS code starts with `11` (crop and animal production, forestry, fishing, and support activities). |
@@ -76,6 +79,7 @@ reversed decision in place and note the date.
 | 27 | *Proposed.* The anchor (decision 10) is scaled to EIA-861 industrial retail sales only (parts A, B and D, adjustments included); EIA-923 onsite generation is not added yet. |
 | 28 | *Proposed.* NAICS scope is 11, 21, 2213, 31–33 and 493 (warehousing and storage); draft 6 also listed "42", which is wholesale trade, not refrigerated warehousing (49312), and is dropped. |
 | 29 | *Proposed.* Between the point and county steps of decision 11, a facility with a ZIP code (EIA-860, GHGRP or FRS) but no coordinates, or whose point is in no territory, takes as candidates the utilities listed for its ZIP code in OpenEI's "U.S. Electric Utility Companies and Rates: Look-up by Zip Code" for the year (submissions 449–10259, 2018–2025, CC BY 4.0). OpenEI publishes no service territory polygons; the maintainer asked to check OpenEI for service areas (2026-12-16). The decision 11b tie rule and overlap fields apply. `utility_method` records the step used. |
+| 30 | Crop and animal production (NAICS 111, 112) takes its county energy from the NREL inventory (data.nlr.gov submission 97), which has county cells for these codes (checked 2026-12-17: 32,352 rows in 3,077 counties, 69.6 TWh in the 2014 base year). Census CBP has no establishments for them, so the energy of each county × group is split equally among the named facilities (FRS, GHGRP, EIA-860) of that group active in the county; no synthetic farms are made, and CBP records for these groups, if any, are ignored. Energy of counties with no named farm and of farms at or below the threshold is reported in `Catalog.energy` (Outputs); since decision 6c (2026-12-17), farms at or below the threshold are also in the aggregate rows of their county and NAICS code. Maintainer decision 2026-12-17 (USDA Census of Agriculture farm counts and one aggregate row per county were considered and not chosen). |
 
 ## Conventions shared with `eudoxys/loads` (style only, not a dependency; decision 19)
 
@@ -137,7 +141,7 @@ returns one row per facility active in `year` with `nameplate_MW > 1` (decision 
 | named facilities, NAICS, location | EPA FRS national combined CSV (facilities, NAICS, program links) | ECHO FRS download | kept when the largest size value found in any available source exceeds 1 MW (decision 21) |
 | facilities hosting generators | EIA-860 plant file (`eia.Form860`), sectors 6 and 7 (industrial non-CHP, CHP), with primary purpose NAICS; generator operating and retirement years from `eia.Form860m` | — | — |
 | annual electricity by county and NAICS | NREL county-level industrial and agricultural energy use (data.nlr.gov submission 97) | EIA MECS 2018/2022 regional electricity by NAICS × CBP employment | EIA-861 state industrial sales by year (decision 10) |
-| establishment counts and size | Census County Business Patterns (CBP) by county, NAICS, employment size class | USDA Census of Agriculture irrigation for NAICS 111 | — |
+| establishment counts and size | Census County Business Patterns (CBP) by county, NAICS, employment size class | none for crop and animal production (111, 112): named facilities only (decision 30) | — |
 | utility | HIFLD Electric Retail Service Territories polygons (ORNL; HIFLD Open, public domain; archived copies on DataLumos and the NASA NCCS ArcGIS mirror since HIFLD Open closed in 2025) | EIA-861 service territory counties (`eia.Form861Territory`) | EIA-860 plant T&D owner (`eia.Form860`), reported |
 | BA | EIA-861 sales to ultimate customers (`eia.Form861Sales`) | EIA-861 BA by state (`eia.Form861BA`) | EIA-860 plant BA, reported |
 | hourly shape, manufacturing | NLR GDR 1832 hourly manufacturing load schedule (CC BY 4.0) | Census QPC plant hours per week by NAICS | — |
@@ -174,7 +178,8 @@ returns one row per facility active in `year` with `nameplate_MW > 1` (decision 
    `minimum_hour` per decision 7.
 7. **Nameplate.** Take the largest nameplate value any source reports for
    the facility; otherwise `nameplate_MW = peak_MW / 0.8` (decision 6b).
-8. **Filter.** Keep rows with `nameplate_MW > 1` (decision 6).
+8. **Filter.** Keep rows with `nameplate_MW > 1` (decision 6); by default,
+   aggregate the others by county and NAICS code (decision 6c).
 9. **Utility and BA.** Locate each facility in the retail service territory
    polygons, then apply decisions 11 and 12.
 10. **Report.** Log county/NAICS cells where named facilities exceed the
@@ -190,20 +195,20 @@ Key: `(facility_id, year)`.
 
 | column | dtype | notes |
 |---|---|---|
-| `facility_id` | str | FRS Registry ID, or `SYN-…` (decision 13) |
+| `facility_id` | str | FRS Registry ID, `SYN-…` (decision 13), or `AGG-<fips>-<naics>` (decision 6c) |
 | `year` | int | calendar year |
 | `naics` | str | 6-digit NAICS 2017 |
-| `name` | str | facility name; NA for synthetic |
+| `name` | str | facility name; NA for synthetic; `AGGREGATED <NAICS> LESS THAN 1MW` for aggregates (decision 6c) |
 | `county` | str | county name |
 | `state` | str | USPS code |
 | `fips` | str | 5-digit county FIPS |
 | `latitude` | float | WGS 84 degrees; NA if not reported (decision 20) |
 | `longitude` | float | WGS 84 degrees; NA if not reported (decision 20) |
-| `location_source` | str | `eia860`, `ghgrp`, `frs`, or NA (decision 20) |
+| `location_source` | str | `eia860`, `ghgrp`, `frs`, `county_centroid` (aggregates, decision 6c), or NA (decision 20) |
 | `year_start` | Int64 | first year of evidence of operation; may be before 2018 |
 | `year_end` | Int64 | last year of operation; NA if operating |
 | `nameplate_MW` | float | largest reported value, else `peak_MW / 0.8` (decision 6b) |
-| `nameplate_source` | str | source of `nameplate_MW`, or `modeled` |
+| `nameplate_source` | str | source of `nameplate_MW`, `modeled`, or `aggregate` (sum of member nameplates, decision 6c) |
 | `average_MW` | float | annual mean |
 | `peak_MW` | float | annual maximum hourly MW |
 | `peak_doy` | int | 1–366 |
@@ -218,7 +223,7 @@ Key: `(facility_id, year)`.
 | `territory_utilities` | str | `|`-delimited EIA names of the overlapping utilities, or the chosen utility alone (decision 11b) |
 | `ba` | str | EIA BA code (decision 12) |
 | `agricultural` | bool | decision 8 |
-| `basis` | str | `registry`, `synthetic`, `override` |
+| `basis` | str | `registry`, `synthetic`, `override`, `aggregate` (decision 6c) |
 | `shape_source` | str | `nlr_gdr1832`, `qpc`, `openei6461`, `flat`, or `override` (decision 18) |
 | `sources` | str | `+`-joined: `ghgrp`, `eia860`, `frs`, `nrel`, `cbp` |
 
@@ -227,8 +232,26 @@ Example rows (values are illustrative only):
 ```
 facility_id   year naics  name               county  state ... peak_MW peak_doy peak_hour ... ba   agricultural basis
 110000123456  2018 331313 Example Aluminum   Example KY    ...   410.2      201        15 ... TVA  False        registry
-SYN-06019-111 2018 111339 NA                 Fresno  CA    ...     2.4      190        14 ... CISO True         synthetic
+SYN-06029-311 2018 311119 NA                 Kern    CA    ...     2.4      190        14 ... CISO False        synthetic
+110000654321  2018 112120 Example Dairy      Tulare  CA    ...     1.9      190        14 ... CISO True         registry
 ```
+
+### `energy`
+
+`Catalog.energy` accounts for the inventory energy of each county and
+NAICS group in scope (decisions 10, 30). Key: `(fips, group)`.
+
+| column | dtype | notes |
+|---|---|---|
+| `fips` | str | 5-digit county FIPS (index) |
+| `group` | str | 3-digit NAICS group (index) |
+| `agricultural` | bool | group starts with `11` |
+| `inventory_MWh` | float | inventory energy of the cell for the year |
+| `catalog_MWh` | float | energy of the facilities above the 1 MW threshold |
+| `below_MWh` | float | energy of facilities at or below the 1 MW threshold; with aggregates (decision 6c), the energy of the aggregate rows |
+| `unallocated_MWh` | float | energy no facility took (e.g., crop and animal production in a county with no named farm) |
+
+`catalog_MWh + below_MWh + unallocated_MWh = inventory_MWh` in every row.
 
 ## Files and formats
 
@@ -261,8 +284,11 @@ rows per year, under 5 MB compressed.
 - NREL county inventory base year is earlier than 2018; scaling to EIA
   state sales by year keeps totals current but not county mix.
 - CBP suppresses employment in small cells; size-class counts are kept.
-- CBP excludes most crop and animal production (NAICS 111, 112);
-  agricultural synthetic facilities need USDA Census of Agriculture counts.
+- CBP excludes most crop and animal production (NAICS 111, 112), so
+  those groups have no synthetic facilities; their county energy goes to
+  named facilities in equal shares (decision 30), which overstates small
+  named farms and understates large ones, and is unallocated in counties
+  with no named farm (reported in `Catalog.energy`).
 - HIFLD Open closed in 2025; the retail service territory layer (last
   ORNL update 2024-09-30) is read from archived copies, so territory
   changes after that date are not reflected. Overlapping polygons (e.g.,
@@ -283,9 +309,10 @@ rows per year, under 5 MB compressed.
   EIA-930 BA load in industrial-dominated BAs).
 - Peak and minimum timing comes from the NAICS shape, not the facility;
   facilities sharing a NAICS shape share peak and minimum hours.
-- The energy anchor has no cells for water and sewage (2213) or crop and
-  animal production (111, 112) yet, so those facilities get no energy and
-  are not in the catalog until an anchor is added.
+- The energy anchor has no cells for water and sewage (2213) yet, so
+  those facilities get no energy and are not in the catalog until an
+  anchor is added. It does have cells for crop and animal production
+  (decision 30).
 - MECS covers manufacturing (31–33) only; mining and agriculture
   electricity intensity comes from the NREL inventory alone.
 
@@ -293,9 +320,10 @@ rows per year, under 5 MB compressed.
 
 1. **Decisions 11c, 24–29** are proposed with the first implementation and need
    maintainer review.
-2. **Water and agriculture anchor.** Which source should supply county
-   electricity for water and sewage (2213) and crop and animal production
-   (111, 112), which the NREL industrial inventory does not cover?
+2. **Water anchor.** Which source should supply county electricity for
+   water and sewage (2213), which the NREL industrial inventory does not
+   cover? (Crop and animal production is covered by the inventory;
+   decision 30.)
 
 Resolved in draft 2: threshold metric (decision 6), nameplate (6b), data
 centers (15), EIA readers (16), utility assignment (11), hourly shapes
@@ -304,4 +332,5 @@ overlap fields (11b), no `loads` dependency (19), coordinates (20).
 Resolved in draft 4: FRS size filter (21). Resolved in draft 5:
 agriculture, mining and water shapes (18, 22). Draft 6: NEMS reviewed,
 not used (23). Draft 7: decisions 24–28 proposed with the first implementation. Draft 8:
-territory polygons found (11c) and ZIP code step proposed (29).
+territory polygons found (11c) and ZIP code step proposed (29). Draft 9:
+crop and animal production allocated to named facilities (30).
