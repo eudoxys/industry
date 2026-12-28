@@ -96,7 +96,10 @@ What is not promised
     schedules (DESIGN.md decision 18a) and the OpenEI 6461 water shape
     (18c) are not read yet.
 
-  - Data centers (NAICS 518210) are excluded (decision 15).
+  - Data centers (NAICS 518210) are excluded (decision 15), but some
+    utilities report them as industrial in EIA-861, so part of their energy
+    is spread over the other facilities of the state (`industry.inventory`,
+    Caveats).
 
   - Aggregate rows are located at the county centroid, not at their loads,
     and take the utility and BA found there.
