@@ -35,6 +35,14 @@ Caveats
   - EIA-861 industrial sales exclude electricity generated and used on site,
     and include some loads outside this catalog (e.g., construction).
 
+  - Some utilities report data centers as industrial. The inventory has no
+    data centers, so the default scaling spreads their energy over the
+    state's other NAICS codes (e.g., 14% of the 2018 industrial sales in
+    Oregon). `datacenters.Datacenters.industrial_MWh(year)`
+    (github.com/eudoxys/datacenters) gives the part that is known, by state.
+    To leave it out, subtract it from `state_sales(year)` and give the result
+    as `sales`, as `eudoxys/loads` does.
+
   - **The source layout could not be checked when this module was written**
     (the NREL host was not reachable); `NAICS_COLUMNS` lists the column
     names tried, and `RuntimeError` names the columns found if none match.

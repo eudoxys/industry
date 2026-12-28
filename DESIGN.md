@@ -283,6 +283,13 @@ rows per year, under 5 MB compressed.
   energy is allocated (step 4).
 - NREL county inventory base year is earlier than 2018; scaling to EIA
   state sales by year keeps totals current but not county mix.
+- Some utilities report data centers as industrial in EIA-861. The inventory
+  has none (decision 15), so the scaling of decision 10 spreads their energy
+  over the other NAICS codes of the state: at least 5.2 TWh in 2018, in OK,
+  OR, SC and WY. `Datacenters.industrial_MWh(year)` in `eudoxys/datacenters`
+  gives the known energy by state. `eudoxys/loads` subtracts it through the
+  `sales` argument of `Inventory` (its decision 4e). `Catalog` does not, so its
+  energy is too high in those states.
 - CBP suppresses employment in small cells; size-class counts are kept.
 - CBP excludes most crop and animal production (NAICS 111, 112), so
   those groups have no synthetic facilities; their county energy goes to
