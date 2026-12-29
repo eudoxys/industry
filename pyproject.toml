@@ -11,7 +11,7 @@ dependencies = {file=["requirements.txt"]}
 
 [project]
 name = "industry"
-version = "0.0.0" # 0.0.0 = unreleased (hidden by `epm index`)
+version = "26.12.0"
 description = "Catalog of US industrial and agricultural electric loads"
 authors = [
     {name = "David P. Chassin <dchassin@eudoxys.com>"},
