@@ -28,7 +28,8 @@
 - [ ] NLR GDR 1832 manufacturing schedules (decision 18a; host blocked in the development session)
 - [x] `Sites` curated site energy by county and year (`industry/data/sites.csv`, decision 31, #18)
 - [x] Arizona sites with published site electricity: Freeport 2018–2025, Capstone Pinto Valley 2020–2025
-- [ ] More sites in `industry/data/sites.csv`: ASARCO (Ray, Hayden, Mission, Silver Bell) if site values are published, Pinto Valley 2018–2019, other states
+- [x] WECC sites with published site electricity: CO, ID, MT, NM, NV
+- [ ] More sites in `industry/data/sites.csv`: ASARCO (Ray, Hayden, Mission, Silver Bell) and Sibanye-Stillwater (MT) if site electricity is published, Pinto Valley 2018–2019, Kinross 2024–2025 (web data tables), Freeport El Paso (TX; needs a `loads` change for partial states)
 - [ ] Use the site energy in the `Inventory` scaling and `Catalog` (rule 1 of #16) and limit shapes by capacity (rule 2)
 - [ ] OpenEI 6461 monthly water shape (decision 18c; host blocked in the development session)
 
