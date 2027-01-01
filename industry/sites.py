@@ -52,15 +52,17 @@ Columns
 Caveats
 -------
 
-  - The data is curated by hand and covers few sites: the Arizona copper
-    sites whose operators publish site electricity (Freeport's Morenci,
-    Safford/Lone Star, Bagdad, Sierrita and Miami, 2018–2025; Capstone's
-    Pinto Valley, 2020–2025). A year that is not in the file has no row;
-    nothing is extrapolated.
+  - The data is curated by hand and covers the WECC sites whose operators
+    publish site electricity: Freeport's Arizona, New Mexico and Colorado
+    sites (2018–2025), Capstone's Pinto Valley (AZ, 2020–2025), Hecla's
+    Lucky Friday (ID, 2023–2025), Kinross's Round Mountain and Bald
+    Mountain (NV, 2023) and REC Silicon's Butte plant (MT, 2021–2022). A
+    year that is not in the file has no row; nothing is extrapolated.
 
   - `naics_share` below 1 assumes that the site is an equal part of the
     county's inventory energy of the code (the inventory does not list
-    plants).
+    plants). Where the inventory puts a site under another code, or in a
+    neighboring county, `notes` says which code is replaced and why.
 
   - `industry` does not use the data yet: `Inventory` and `Catalog` are
     unchanged (decision 31).
