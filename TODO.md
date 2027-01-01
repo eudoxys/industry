@@ -26,6 +26,10 @@
 - [x] `Territory` utility from HIFLD polygons, BA from EIA-861 (see `industry.territory`; layer checked by CI only)
 - [x] `LoadShape` QPC manufacturing schedules, flat elsewhere (see `industry.loadshape`)
 - [ ] NLR GDR 1832 manufacturing schedules (decision 18a; host blocked in the development session)
+- [x] `Sites` curated site energy by county and year (`industry/data/sites.csv`, decision 31, #18)
+- [x] Arizona sites with published site electricity: Freeport 2018–2025, Capstone Pinto Valley 2020–2025
+- [ ] More sites in `industry/data/sites.csv`: ASARCO (Ray, Hayden, Mission, Silver Bell) if site values are published, Pinto Valley 2018–2019, other states
+- [ ] Use the site energy in the `Inventory` scaling and `Catalog` (rule 1 of #16) and limit shapes by capacity (rule 2)
 - [ ] OpenEI 6461 monthly water shape (decision 18c; host blocked in the development session)
 
 # Catalog

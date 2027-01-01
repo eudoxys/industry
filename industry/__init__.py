@@ -151,6 +151,16 @@ flowchart LR
     Territory --> Catalog
 ```
 
+Site data
+---------
+
+`industry.Sites` reads the curated site energy in `industry/data/sites.csv`:
+the reported electricity of large single sites (the Arizona copper sites of
+Freeport, 2018–2025, and Capstone's Pinto Valley, 2020–2025) by county and
+year, with a source for each row.
+`eudoxys/loads` uses it to put these sites in their own counties. The
+catalog does not use it yet (decision 31).
+
 Citation
 --------
 
@@ -175,4 +185,5 @@ from industry.loadshape import LoadShape, QPC
 from industry.territory import Territory
 from industry.facilities import Facilities
 from industry.catalog import Catalog
+from industry.sites import Sites
 from industry.cli import main
