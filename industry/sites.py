@@ -52,9 +52,11 @@ Columns
 Caveats
 -------
 
-  - The data is curated by hand and covers few sites: the Arizona Freeport
-    copper sites, 2018–2022 and 2024. A year that is not in the file has no
-    row; nothing is extrapolated.
+  - The data is curated by hand and covers few sites: the Arizona copper
+    sites whose operators publish site electricity (Freeport's Morenci,
+    Safford/Lone Star, Bagdad, Sierrita and Miami, 2018–2025; Capstone's
+    Pinto Valley, 2020–2025). A year that is not in the file has no row;
+    nothing is extrapolated.
 
   - `naics_share` below 1 assumes that the site is an equal part of the
     county's inventory energy of the code (the inventory does not list

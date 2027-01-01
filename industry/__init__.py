@@ -155,8 +155,9 @@ Site data
 ---------
 
 `industry.Sites` reads the curated site energy in `industry/data/sites.csv`:
-the reported electricity of large single sites (the Arizona Freeport copper
-sites, 2018–2022 and 2024) by county and year, with a source for each row.
+the reported electricity of large single sites (the Arizona copper sites of
+Freeport, 2018–2025, and Capstone's Pinto Valley, 2020–2025) by county and
+year, with a source for each row.
 `eudoxys/loads` uses it to put these sites in their own counties. The
 catalog does not use it yet (decision 31).
 
