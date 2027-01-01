@@ -19,6 +19,7 @@ Update this file in the same PR that adds, moves, or deletes a file.
 - Change a load shape: `industry/loadshape.py`, `industry/_test/test_loadshape.py`
 - Change utility or BA assignment: `industry/territory.py`, `industry/_test/test_territory.py`
 - Review catalog output: `industry/_review/catalog.py` (`marimo run`), `industry/_review/README.md`
+- Add a site to the site data: one row per year in `industry/data/sites.csv` with a source; check it against its utility's EIA-861 sales in `industry/_test/test_sites.py` where possible (see `industry/sites.py`)
 - Add a CLI option: `industry/cli.py`, `industry/__init__.py` Syntax section
 - Release: `pyproject.toml` version (and unpin `eia` in `requirements.txt`); see the eudoxys-package skill checklist
 
@@ -38,6 +39,7 @@ Update this file in the same PR that adds, moves, or deletes a file.
 | `industry/cli.py` | CLI `main()` | entry point `industry`; tested by `_test/test_cli.py` |
 | `industry/_naics.py` | NAICS scope and sectors | tested by `_test/test_sources.py` |
 | `industry/_cache.py` | cache folder, downloads | |
+| `industry/sites.py` | `Sites`: curated site energy by county and year, `check()` | decision 31; tested by `_test/test_sites.py` |
 | `industry/_progress.py` | progress reports: `INFO` logs and callbacks (message, optional fraction) | `Catalog(progress=...)`; tested by `_test/test_catalog.py` |
 | `industry/.gitignore` | generated-output ignores | |
 
@@ -54,7 +56,12 @@ Update this file in the same PR that adds, moves, or deletes a file.
 
 ## Data
 
-None checked in. All sources are downloaded and cached (see `README.md`).
+All sources are downloaded and cached (see `README.md`), except one curated
+file:
+
+| Path | Purpose | Notes |
+|---|---|---|
+| `industry/data/sites.csv` | site energy by state, county and year, with NAICS code, share, source and notes | curated by hand (decision 31); packaged; read by `industry.Sites` and `eudoxys/loads` |
 
 ## Repository
 

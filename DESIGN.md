@@ -1,4 +1,4 @@
-# eudoxys/industry — package design (draft 9)
+# eudoxys/industry — package design (draft 10)
 
 Status: draft for review, 2026-12-15; maintainer answers to draft 1 open
 questions recorded 2026-12-16 (decisions 6, 6b, 11, 12, 15–18); draft 2
@@ -9,7 +9,8 @@ shapes recorded 2026-12-16 (decisions 18, 22); NEMS review recorded
 decisions 24–28 for review; territory source and ZIP code step
 proposed 2026-12-16 (decisions 11c, 29); crop and animal production
 allocation recorded 2026-12-17 (decision 30); aggregates of loads at or
-below 1 MW added 2026-12-17 (decision 6c)
+below 1 MW added 2026-12-17 (decision 6c); curated site energy data
+proposed 2027-01-01 (decision 31)
 
 ## Purpose
 
@@ -80,6 +81,7 @@ reversed decision in place and note the date.
 | 28 | *Proposed.* NAICS scope is 11, 21, 2213, 31–33 and 493 (warehousing and storage); draft 6 also listed "42", which is wholesale trade, not refrigerated warehousing (49312), and is dropped. |
 | 29 | *Proposed.* Between the point and county steps of decision 11, a facility with a ZIP code (EIA-860, GHGRP or FRS) but no coordinates, or whose point is in no territory, takes as candidates the utilities listed for its ZIP code in OpenEI's "U.S. Electric Utility Companies and Rates: Look-up by Zip Code" for the year (submissions 449–10259, 2018–2025, CC BY 4.0). OpenEI publishes no service territory polygons; the maintainer asked to check OpenEI for service areas (2026-12-16). The decision 11b tie rule and overlap fields apply. `utility_method` records the step used. |
 | 30 | Crop and animal production (NAICS 111, 112) takes its county energy from the NREL inventory (data.nlr.gov submission 97), which has county cells for these codes (checked 2026-12-17: 32,352 rows in 3,077 counties, 69.6 TWh in the 2014 base year). Census CBP has no establishments for them, so the energy of each county × group is split equally among the named facilities (FRS, GHGRP, EIA-860) of that group active in the county; no synthetic farms are made, and CBP records for these groups, if any, are ignored. Energy of counties with no named farm and of farms at or below the threshold is reported in `Catalog.energy` (Outputs); since decision 6c (2026-12-17), farms at or below the threshold are also in the aggregate rows of their county and NAICS code. Maintainer decision 2026-12-17 (USDA Census of Agriculture farm counts and one aggregate row per county were considered and not chosen). |
+| 31 | *Proposed with eudoxys/industry#18.* A curated table of site energy, `industry/data/sites.csv` (read by `industry.Sites`), records the reported electricity of large single sites by state, county and year, with the NAICS code and the share of that code's county inventory energy that the site stands for, a source and notes. It is the first data checked into the package; each row cites a published source, and a site's sum is checked against its utility's EIA-861 sales where the utility's customers of that class are all listed sites. `eudoxys/loads` reads it (decision 19 holds: `industry` does not read `loads`). `Inventory` and `Catalog` do not use it yet: rule 1 of #16 (subtract site energy before scaling) and the capacity limits (rule 2) are left for later. First rows: the Arizona Freeport copper sites, 2018–2022 and 2024. |
 
 ## Conventions shared with `eudoxys/loads` (style only, not a dependency; decision 19)
 
@@ -104,6 +106,8 @@ industry/
   establishments.py Establishments: Census CBP county x NAICS x size class, Establishments(year,*,refresh)
   territory.py      Territory: utility, overlap and BA for a point or county, Territory(year,*,refresh)
   loadshape.py      QPC(year), LoadShape(naics,year,*,tzoffset,qpc), statistics(shape,average_MW,tzoffset)
+  sites.py          Sites: curated site energy by county and year, Sites(year,*,states,path) (decision 31)
+  data/sites.csv    the site energy data (decision 31)
   cli.py            CLI main(): industry catalog -y YEAR [-S STATES] [-v]
   _naics.py         NAICS scope, sectors, agricultural flag
   _cache.py         cache folder and downloads
@@ -132,6 +136,7 @@ returns one row per facility active in `year` with `nameplate_MW > 1` (decision 
 | `Establishments` | index `(fips, naics, size_class)`; `establishments`, `employees` |
 | `Territory` | `.locate(latitude,longitude)` and `.county(fips)` → `utility_id`, `utility`, `ba` |
 | `LoadShape` | index `timestamp` (UTC); `shape_pu` (mean 1.0) |
+| `Sites` | `state`, `county`, `year`, `site`, `energy_GWh`, `naics`, `naics_share`, `source`, `notes` |
 
 ## Sources
 
@@ -255,6 +260,10 @@ NAICS group in scope (decisions 10, 30). Key: `(fips, group)`.
 
 ## Files and formats
 
+Packaged data: `industry/data/sites.csv` (decision 31), curated by hand, one
+row per site and year; see `industry.sites` for the columns and how to add
+a site.
+
 Cache: one CSV.GZ per year, `catalog_<year>.csv.gz`, in the `eudoxys/cache`
 namespace `industry`. Size estimate (to confirm on real data): 20,000–60,000
 rows per year, under 5 MB compressed.
@@ -340,4 +349,5 @@ Resolved in draft 4: FRS size filter (21). Resolved in draft 5:
 agriculture, mining and water shapes (18, 22). Draft 6: NEMS reviewed,
 not used (23). Draft 7: decisions 24–28 proposed with the first implementation. Draft 8:
 territory polygons found (11c) and ZIP code step proposed (29). Draft 9:
-crop and animal production allocated to named facilities (30).
+crop and animal production allocated to named facilities (30). Draft 10:
+curated site energy data proposed (31).

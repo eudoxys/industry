@@ -88,3 +88,20 @@ e.g., for a progress bar:
             done[0] += step
             bar.update(increment=step,subtitle=message)
         catalog = Catalog(2022,states="DE",progress=progress)
+
+## Site data
+
+`industry/data/sites.csv` is a curated table of the reported electricity of
+large single sites by state, county and year (decision 31), read with
+
+    from industry import Sites
+    print(Sites(2018,states="AZ")[["county","site","energy_GWh"]])
+
+Each row gives the NAICS code of the site, the share of that code's county
+inventory energy the site stands for, a source and notes. The first rows are
+the five Arizona Freeport copper sites for 2018–2022 and 2024. In each year
+with data, Morenci plus Safford matches the EIA-861 industrial sales of
+Morenci Water and Electric, whose only two industrial customers they are
+(2021: 1.0%; the other years within 0.2%). `eudoxys/loads` uses the table in
+`Total` to put these sites in their own counties; the catalog does not use it
+yet.
